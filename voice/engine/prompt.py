@@ -86,6 +86,13 @@ CUES = {
                "one short question; otherwise thank them and say goodbye.",
     "time_up": "Time is up. Ask nothing more. In one or two short sentences, thank them, say what happens "
                "next if the conversation has a next step, and say goodbye.",
+    # Live voice calls (voice/worker.py). Gemini Live answers every tool result and Vertex AI cannot
+    # mark one silent; without these it repeated questions and said goodbye twice (4 Dec test calls).
+    "connected": "The call has just connected and the other side has picked up. Say your first turn now, "
+                 "in the call's language, following your instructions for the first turn.",
+    "after_tool": "This note is for you only. If you have already replied to them this turn, say nothing now "
+                  "and wait for them; otherwise reply to them now. Never repeat a question you just asked.",
+    "after_goodbye": "You have already said goodbye. Say nothing more.",
 }
 
 

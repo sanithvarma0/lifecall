@@ -94,3 +94,16 @@ def test_language_follows_three_words_in_another_script() -> None:
     state.person_said("हाँ जी बोलिए")  # three Hindi words
     assert state.reply_language is Language.HINDI
     assert (EventType.LANGUAGE_CHANGED, {"language": "hi"}) in events
+
+
+def test_a_refused_quote_shows_their_latest_words_to_copy() -> None:
+    """Second Hindi test call (4 Dec): the model quoted "unit" in English letters, the transcript
+    had it in Devanagari, and the quote was refused five times with nothing to correct it by."""
+    state, _ = make_state()
+    state.person_said("hello")
+    state.person_said("only one yoonit is there")
+    refused = call_tool(state, "record_fact", {"name": "units", "value": "1", "said_as": "only one unit"})
+    assert refused.startswith("Refused: the other person has not said that")
+    assert '"hello" | "only one yoonit is there"' in refused and "exactly as written there" in refused
+    recorded = call_tool(state, "record_fact", {"name": "units", "value": "1", "said_as": "only one yoonit is there"})
+    assert recorded.startswith("Recorded units")

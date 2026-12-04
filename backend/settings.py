@@ -39,6 +39,8 @@ class VoiceSettings(BaseModel):
     thinking_level: str = "LOW"
     voices: dict[str, VoiceOption]
     language_voice: dict[str, str]
+    # Gemini Live voice by gender, used when a language's voice names none.
+    live_fallback: dict[Literal["male", "female"], str]
 
     @model_validator(mode="after")
     def _every_language_has_a_known_voice(self) -> "VoiceSettings":
@@ -63,8 +65,22 @@ class PhoneTurnTaking(BaseModel):
     greeting_delay_seconds: float
 
 
+class LiveCallTimings(BaseModel):
+    """When the Gemini Live caller does things on a phone call (config.yaml turn_taking.live)."""
+
+    join_wait_s: float
+    answer_wait_s: float
+    hello_wait_s: float
+    opening_self_start_s: float
+    quote_wait_s: float
+    quote_poll_s: float
+    end_quiet_s: float
+    end_max_wait_s: float
+
+
 class TurnTaking(BaseModel):
     phone: PhoneTurnTaking
+    live: LiveCallTimings
     unclear_turns_before_ending: int
     dead_air_seconds: float
     silence_seconds: float

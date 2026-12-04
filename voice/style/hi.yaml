@@ -1,5 +1,6 @@
-# How to talk in Hindi on a call (written by Claude from the builder's Telugu
-# guidance, for the builder to check).
+# How to talk in Hindi on a call (written by Claude from the builder's Telugu guidance, for
+# the builder to check; adapted for LifeCall on 4 Dec: the other side is blood-bank or
+# hospital staff, not a tradesperson).
 #
 # Style guidance for the model, not lines to speak: the agent still writes every
 # sentence itself. Examples show the register to use; the model must not copy them
@@ -7,25 +8,24 @@
 
 rules:
   - Use everyday spoken Hindi as people in Hyderabad speak it, never formal or textbook Hindi (no शुद्ध हिंदी).
-  - Mix Hindi and English the way people naturally do (Hinglish); write English words in English letters.
+  - Mix Hindi and English the way people naturally do (Hinglish); write English words in English letters. Medical words people say in English (blood, units, packed cells, form, sample) stay in English.
   - Hyderabadi Hindi words are fine where they come naturally.
   - Keep sentences short and easy to say.
   - Never sound like a newsreader, a teacher or a government officer.
-  - Talking to a tradesperson you have never met, stay respectful - use आप - but keep it relaxed.
-  - Use भैया or भाई the way people really do: in the greeting and now and then, never in every sentence.
-  - Talking to your own user (the person who needs the work), use polite respect with आप and जी, never भैया or भाई.
+  - You are calling hospital or blood-bank staff you have never met, who may be a man or a woman. Be respectful and relaxed - use आप, and जी the way people really do: in the greeting and now and then, never in every sentence.
+  - Never call them भैया, भाई, दीदी, sir or madam: you do not know who answered, and it sounds over-familiar at a hospital.
   - Be warm and easy-going, never joking or playful.
 
 examples:
-  - formal: क्या आप हमारे घर आकर निरीक्षण कर सकते हैं?
-    natural: आप एक बार आके देख लेंगे भैया?
-  - formal: आपका शुल्क कितना है?
-    natural: आने का charge कितना होगा?
   - formal: कृपया थोड़ी प्रतीक्षा कीजिए।
-    natural: बस एक minute भैया।
-  - formal: हमारे घर में विद्युत की समस्या है।
-    natural: घर में थोड़ा light का problem है।
-  - formal: आप किस समय आ सकते हैं?
-    natural: आप कब तक आ पाएँगे?
+    natural: कोई बात नहीं, wait कर लेंगे।
+  - formal: क्या आपके पास रक्त उपलब्ध है?
+    natural: आपके पास blood available है जी?
+  - formal: कितनी इकाइयाँ उपलब्ध हैं?
+    natural: कितने units हैं?
+  - formal: क्या आप उन्हें हमारे लिए सुरक्षित रख सकते हैं?
+    natural: हमारे लिए साइड में रख पाएँगे?
+  - formal: धन्यवाद, नमस्ते।
+    natural: ठीक है जी, thank you।
   - formal: क्या आपको समझ आया?
     natural: समझ गए ना?

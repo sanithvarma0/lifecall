@@ -38,7 +38,8 @@ HOLD_KIND = "hold_request"
 
 _NO_ANSWER = ("no person answered: the phone was not picked up, or only voicemail or a recorded message "
               "answered")
-_DECLINED = "they refused to talk at all, or asked not to be called again"
+_DECLINED = ("they refused to talk at all, refused to say whether it is available, or asked not to be "
+             "called again")
 _WRONG_NUMBER = "this is not a blood bank or blood centre, or not the place that was meant to be called"
 _CALL_BACK = ("they could not answer now and asked to be called back later, or asked you to call another "
               "number or department")
@@ -47,8 +48,12 @@ _CALL_BACK = ("they could not answer now and asked to be called back later, or a
 # verifier, so both judge a call by the same definitions.
 AVAILABILITY_OUTCOME_MEANINGS = {
     Outcome.NO_ANSWER: _NO_ANSWER,
-    Outcome.AVAILABLE: "they have the requested blood group and component available right now",
-    Outcome.NOT_AVAILABLE: "they do not have the requested blood group and component available right now",
+    # Hindi test call (4 Dec): "yes, it is there" and then "the count is confidential" was set
+    # as not available. Refusing a detail does not undo what they already said.
+    Outcome.AVAILABLE: ("they have the requested blood group and component available right now, even if "
+                        "they would not say how many units or share other details"),
+    Outcome.NOT_AVAILABLE: ("they said they do not have the requested blood group and component available "
+                            "right now (not when they only refused to share details)"),
     Outcome.CALL_BACK_LATER: _CALL_BACK,
     Outcome.WRONG_NUMBER: _WRONG_NUMBER,
     Outcome.DECLINED: _DECLINED,

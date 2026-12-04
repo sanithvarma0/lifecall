@@ -195,7 +195,9 @@ def main() -> None:
     args = parser.parse_args()
 
     tw = Twilio(need("TWILIO_ACCOUNT_SID"), need("TWILIO_AUTH_TOKEN"))
-    sip_uri = need("LIVEKIT_SIP_URI")
+    # The SIP URI routes incoming calls into LiveKit; `--check` changes nothing, so it does
+    # not need it (LifeCall only places outgoing calls).
+    sip_uri = "" if args.check else need("LIVEKIT_SIP_URI")
     number = tw.phone_number(args.check)
     trunk = tw.trunk(args.check)
     print(f"Twilio: number {number[1] if number else 'none'}, trunk {trunk['domain_name'] if trunk else 'none'}")

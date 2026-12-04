@@ -1,0 +1,20 @@
+[Unit]
+Description=LifeCall caller worker (Gemini Live on phone calls)
+Requires=lifecall-secrets.service
+After=lifecall-secrets.service
+
+[Service]
+User=lifecall
+WorkingDirectory=/opt/lifecall/app
+EnvironmentFile=/run/lifecall/env
+EnvironmentFile=/opt/lifecall/app/deploy/lifecall.env
+Environment=AGENT_NAME=lifecall-caller
+ExecStart=/opt/lifecall/app/.venv/bin/python -m voice.worker start
+Restart=always
+RestartSec=3
+# A stop waits for live calls to drain.
+KillSignal=SIGTERM
+TimeoutStopSec=600
+
+[Install]
+WantedBy=multi-user.target

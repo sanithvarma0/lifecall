@@ -54,10 +54,48 @@ def test_calls_never_talk_price_or_give_medical_advice() -> None:
         assert any("price" in item for item in kind.opening_must_not)
 
 
+def test_offered_another_group_it_does_not_judge_whether_it_would_work() -> None:
+    """Audition call 2 (4 Dec): offered AB, the agent said other groups 'won't work', a medical claim."""
+    for name in ("blood_bank_availability", "hold_request"):
+        rules = " ".join(get_kind(name).rules)
+        assert "do not say whether it would work" in rules and "the doctor asked for this one" in rules
+
+
+def test_sent_elsewhere_it_notes_the_place_and_never_offers_to_dial() -> None:
+    """Audition call 3 (4 Dec): told to ask elsewhere, the agent offered to call a number itself."""
+    kind = get_kind("blood_bank_availability")
+    assert "referred_to" in {f.name for f in kind.facts if not f.required}
+    rules = " ".join(kind.rules)
+    assert "Never say you will call it yourself" in rules
+
+
+def test_refusing_a_detail_does_not_make_it_not_available() -> None:
+    """Hindi test call (4 Dec): 'yes' then 'the count is confidential' was set as not available."""
+    meanings = outcome_meanings("blood_bank_availability")
+    assert "even if they would not say how many units" in meanings[Outcome.AVAILABLE]
+    assert "not when they only refused to share details" in meanings[Outcome.NOT_AVAILABLE]
+
+
+def test_style_guides_address_hospital_staff_without_familiar_terms() -> None:
+    """Both guides came from AgentHire (tradespeople); every Hindi line had 'bhaiya' on 4 Dec."""
+    style_dir = Path(__file__).resolve().parent.parent / "style"
+    for name in ("te.yaml", "hi.yaml"):
+        text = (style_dir / name).read_text(encoding="utf-8")
+        assert "hospital or blood-bank staff" in text and "Never call them" in text
+        assert "charge" not in text.lower()  # LifeCall never talks price
+
+
 def test_patient_name_is_withheld_on_availability_calls() -> None:
     kind = get_kind("blood_bank_availability")
     assert "the patient's name" in kind.withheld
     assert any("patient's name" in item for item in kind.opening_must_not)
+
+
+def test_asked_for_patient_details_it_calls_itself_an_enquiry_and_moves_on() -> None:
+    """Builder's decision after the first real call (4 Dec): three refusals in a row blocked it."""
+    rules = " ".join(get_kind("blood_bank_availability").rules)
+    assert "enquiry call" in rules and "call back to confirm" in rules and "do not keep refusing" in rules
+    assert "Ask about keeping units aside only after they say it is available" in rules
 
 
 def test_each_call_type_has_its_own_outcomes() -> None:
@@ -115,3 +153,11 @@ def test_engine_and_call_types_contain_no_places_facilities_or_scripted_indian_t
         text = path.read_text(encoding="utf-8")
         assert not banned.search(text), f"{path.name} names a place, facility or blood group"
         assert not indian_script.search(text), f"{path.name} contains scripted Hindi or Telugu text"
+
+
+def test_live_worker_keeps_timings_in_config_and_model_notes_in_the_prompt() -> None:
+    """Builder's check (4 Dec): no tunable value or model-facing wording hard-coded in the worker."""
+    worker = (Path(__file__).resolve().parent.parent / "worker.py").read_text(encoding="utf-8")
+    # Numbers and text only: LIVE_LANGUAGES (te -> te-IN) is a fixed code table, not a setting.
+    assert not re.search(r"^[A-Z_]+\s*=\s*[\d(\"']", worker, re.MULTILINE), "module-level constant in worker.py"
+    assert "Say nothing" not in worker and "This note is for you" not in worker

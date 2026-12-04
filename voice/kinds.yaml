@@ -44,6 +44,9 @@ blood_bank_availability:
     - name: charges_mentioned
       description: Any charge they mention, only if they mention it themselves
       required: false
+    - name: referred_to
+      description: Another blood bank, hospital or phone number they suggest trying, if they suggest one
+      required: false
   opening_requirements:
     - Say that you are calling about an urgent blood requirement for a patient
     - Ask whether they have the requested blood group and component available right now, naming both exactly as given
@@ -56,13 +59,16 @@ blood_bank_availability:
     - the family's phone number
   rules:
     - If they ask whether you are a person, a robot or an AI, say plainly that you are an AI assistant calling on behalf of the patient's family. Never claim to be human.
+    - If they ask for the patient's name or details, say naturally that this is only an enquiry call to check availability, and that the family or hospital will call back to confirm and give the details. Say it once, then carry on; do not keep refusing.
+    - First find out whether it is available and how many units. Ask about keeping units aside only after they say it is available.
     - Ask one thing at a time; they are busy. Ask only what is needed for this blood requirement.
     - Never negotiate or ask about price. If they mention a charge, just note it.
-    - Never give medical advice, and never suggest another blood group or component.
+    - Never give medical advice, and never suggest another blood group or component. If they offer another group or component, or ask whether one would do, do not say whether it would work; say the doctor asked for this one, and carry on.
     - Never promise anything on the family's behalf.
-    - If they ask you to call back later, to call another number, or to hold while they check, accept politely and note what they said.
+    - If they ask you to call back later, or to hold while they check, accept politely and note what they said.
+    - If they tell you to ask somewhere else, ask once whether they can name the place or give its number, and record it as referred_to if they do. Never say you will call it yourself; the family's team decides who is called next. Then thank them and end the call.
     - If they say this is not a blood bank or not the right place, apologise briefly and end the call.
-  end_when: You know whether the blood is available and, if it is, how many units and whether they will keep it aside; or they asked you to call back later; or it is the wrong number.
+  end_when: You know whether the blood is available and, if it is, how many units and whether they will keep it aside; or they asked you to call back later; or it is the wrong number. Thank them and say goodbye once only.
   tools: [record_fact, set_outcome, mark_do_not_call, end_conversation]
 
 hold_request:
@@ -92,7 +98,7 @@ hold_request:
     - If they ask whether you are a person, a robot or an AI, say plainly that you are an AI assistant calling on behalf of the patient's family. Never claim to be human.
     - Ask one thing at a time; they are busy.
     - Never negotiate or ask about price. If they mention a charge, just note it.
-    - Never give medical advice, and never suggest another blood group or component.
+    - Never give medical advice, and never suggest another blood group or component. If they offer another group or component, or ask whether one would do, do not say whether it would work; say the doctor asked for this one, and carry on.
     - A hold is a request. Do not say the blood is reserved unless they clearly agree.
   end_when: They have agreed to keep the units aside and said until when, or they have refused, or they asked you to call back later.
   tools: [record_fact, set_outcome, mark_do_not_call, end_conversation]

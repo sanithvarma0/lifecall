@@ -9,6 +9,7 @@ This file stays plain ASCII: Indian-script ranges are written as code points.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 # Devanagari and Telugu, as code points. Their vowel signs are combining marks,
 # which a plain word pattern would split words on.
@@ -26,9 +27,25 @@ QUOTE_MATCH = 0.6
 SHORT_QUOTE_WORDS = 3
 
 
+# Spellings of the same spoken word that transcripts and models mix freely. On the Hindi test
+# call (4 Dec) the person's "haan" was transcribed with an anusvara and the model quoted it with
+# a chandrabindu, so "available: yes" was refused four times.
+_SAME_SOUND = str.maketrans({
+    chr(0x0901): chr(0x0902),  # Devanagari chandrabindu -> anusvara
+    chr(0x0C01): chr(0x0C02),  # Telugu arasunna -> anusvara
+    chr(0x0949): chr(0x094B),  # Devanagari candra o sign (English "o") -> o sign
+    chr(0x0911): chr(0x0913),  # Devanagari candra O -> O
+    chr(0x093C): None,         # Devanagari nukta (z, f, ...): often dropped
+    chr(0x200C): None,         # zero-width non-joiner
+    chr(0x200D): None,         # zero-width joiner
+})
+
+
 def words(text: str) -> list[str]:
-    """Lower-cased words, ignoring punctuation."""
-    return [w for w in _NON_WORD.split(text.casefold()) if w]
+    """Lower-cased words, ignoring punctuation and spelling variants of the same sound."""
+    text = unicodedata.normalize("NFD", text).translate(_SAME_SOUND)
+    text = unicodedata.normalize("NFC", text.casefold())
+    return [w for w in _NON_WORD.split(text) if w]
 
 
 def quote_in_line(quote: str, line: str, threshold: float = QUOTE_MATCH) -> bool:

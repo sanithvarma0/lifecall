@@ -14,6 +14,9 @@ from typing import Any
 from backend.models import TAKING_PART, EventType, Outcome, outcome_meanings
 from voice.engine.state import ConversationState
 
+# How many of the other person's latest lines a refused quote shows back to the model.
+RECENT_LINES_IN_REFUSAL = 2
+
 
 def tool_specs(state: ConversationState) -> list[dict[str, Any]]:
     """OpenAI-style function definitions for the tools this conversation allows."""
@@ -94,8 +97,14 @@ def _run(state: ConversationState, name: str, args: dict[str, Any]) -> str:
         if not value or not said_as:
             return "Refused: give both the value and the other person's own words."
         if not state.was_said(said_as):
+            # Show their recent words as written down: on a phone call the model hears audio and
+            # may quote in another script ("unit" for the transcript's Devanagari spelling), which
+            # was refused five times on the second Hindi test call (4 Dec).
+            recent = " | ".join(f'"{line}"' for line in state.person_lines[-RECENT_LINES_IN_REFUSAL:])
             return ("Refused: the other person has not said that. Record a fact only from their own words, "
-                    "after they have clearly answered.")
+                    "after they have clearly answered."
+                    + (f" Their latest words, as written down: {recent}. If one of these says it, quote it "
+                       "exactly as written there." if recent else ""))
         state.record_fact(fact_name, value, said_as)
         missing = state.missing_required
         return f"Recorded {fact_name}. " + (

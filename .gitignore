@@ -20,6 +20,7 @@ web/dist/
 # Local runs
 evals/last_run.md
 data/cache/
+data/calls/
 *.log
 .DS_Store
 Thumbs.db

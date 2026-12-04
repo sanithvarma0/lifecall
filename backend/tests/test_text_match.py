@@ -27,3 +27,13 @@ def test_hindi_quote_with_danda_matches() -> None:
 
 def test_numbers_read_digits_only_for_now() -> None:
     assert numbers("2 units, hold till 14:00, cost 1,200") == {2, 14, 0, 1200}
+
+
+def test_spelling_variants_of_the_same_sound_match() -> None:
+    """Hindi test call (4 Dec): "haan" said with an anusvara, quoted with a chandrabindu."""
+    haan_anusvara = "\u0939\u093e\u0902\u0964"      # the transcript, with a danda
+    haan_chandrabindu = "\u0939\u093e\u0901"        # the model's quote
+    assert quote_in_line(haan_chandrabindu, haan_anusvara)
+    assert quote_in_line("\u0935\u0949\u0907\u0938", "\u0935\u094b\u0907\u0938")  # voice, candra o vs o
+    assert quote_in_line("\u091c\u093c\u0930\u0942\u0930", "\u091c\u0930\u0942\u0930")  # zaroor with and without nukta
+    assert not quote_in_line("\u0928\u0939\u0940\u0902", haan_anusvara)          # "nahin" is still not "haan"
