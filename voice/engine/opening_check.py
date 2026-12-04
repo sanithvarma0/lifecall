@@ -9,7 +9,6 @@ requirements are in English; no word lists are involved.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -42,18 +41,12 @@ class OpeningCheck:
         return " ".join(parts)
 
 
-def _schema(record: ConversationRecord, kind: Kind) -> dict[str, Any]:
-    # Items are answered by number: structured outputs do not allow every character in
-    # enum strings (double quotes, for one), and requirements are free text.
-    def items(values: list[str]) -> dict[str, Any]:
-        numbers = list(range(1, len(values) + 1))
-        return {"type": "array", "items": {"type": "integer", "enum": numbers}} if values else \
-            {"type": "array", "items": {"type": "integer"}, "maxItems": 0}
-
-    return {
-        "type": "object", "additionalProperties": False, "required": ["missing", "broken"],
-        "properties": {"missing": items(record.opening_requirements), "broken": items(kind.opening_must_not)},
-    }
+def _schema() -> dict[str, Any]:
+    # Items are answered by number, because requirements are free text. `_pick` drops
+    # any number that is not on the list.
+    numbers = {"type": "array", "items": {"type": "integer"}}
+    return {"type": "object", "required": ["missing", "broken"],
+            "properties": {"missing": numbers, "broken": numbers}}
 
 
 def _numbered(values: list[str]) -> str:
@@ -70,12 +63,7 @@ def check_opening(opening: str, record: ConversationRecord, kind: Kind, *, clien
     request = (f"Opening:\n{opening}\n\nWhat the call is about:\n{context}\n\n"
                f"MUST:\n{_numbered(record.opening_requirements)}\n\n"
                f"MUST NOT:\n{_numbered(kind.opening_must_not)}")
-    response = client.chat.completions.create(
-        model=model, reasoning_effort="none",
-        messages=[{"role": "system", "content": INSTRUCTIONS}, {"role": "user", "content": request}],
-        response_format={"type": "json_schema",
-                         "json_schema": {"name": "opening_check", "strict": True, "schema": _schema(record, kind)}},
-    )
-    data = json.loads(response.choices[0].message.content)
-    return OpeningCheck(missing=_pick(record.opening_requirements, data["missing"]),
-                        broken=_pick(kind.opening_must_not, data["broken"]))
+    # `client` is backend.llm.Gemini (or a test fake with the same `json` method).
+    data = client.json(model=model, system=INSTRUCTIONS, user=request, schema=_schema(), thinking_level="LOW")
+    return OpeningCheck(missing=_pick(record.opening_requirements, data.get("missing", [])),
+                        broken=_pick(kind.opening_must_not, data.get("broken", [])))

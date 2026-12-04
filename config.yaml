@@ -35,9 +35,32 @@ sources:
 
 voice:
   default_language: te
-  end_of_turn_max_delay_s: 1.5
-  opening_pause_s: 1.0
+  # How hard Gemini thinks before each conversation turn. Default thinking took 7.7 s on a
+  # short Telugu reply (4 Dec); LOW took 1.5-2.2 s. gemini-3.8-flash rejects MINIMAL (400).
   thinking_level: LOW
+  # Voices per language: `gender` must match the voice, because the agent uses it for
+  # gendered word forms (Telugu and Hindi). Voice names are set after the Day-1 call test.
+  voices:
+    te_default: {provider: "google", name: "", gender: "female"}
+    hi_default: {provider: "google", name: "", gender: "female"}
+    en_default: {provider: "google", name: "", gender: "female"}
+  language_voice:
+    te: te_default
+    hi: hi_default
+    en: en_default
+
+# Starting values proven on phone calls in AgentHire; tune after the Day-1 call test.
+turn_taking:
+  phone:
+    min_endpointing_seconds: 0.8
+    max_endpointing_seconds: 1.5   # 3.5 made 7 of 17 turns wait about 2.9 s (AgentHire)
+    min_interruption_seconds: 0.8
+    min_interruption_words: 2
+    greeting_delay_seconds: 1.0
+  unclear_turns_before_ending: 2
+  dead_air_seconds: 3
+  silence_seconds: 10
+  silence_prompts_before_ending: 2
 
 demo:
   script: true
