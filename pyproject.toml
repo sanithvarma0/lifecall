@@ -23,6 +23,7 @@ dependencies = [
     # Data
     "rapidfuzz>=3",
     "phonenumbers>=8",
+    "livekit-plugins-noise-cancellation==0.3.3",
 ]
 
 [dependency-groups]

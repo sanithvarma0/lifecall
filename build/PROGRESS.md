@@ -1,0 +1,252 @@
+# LifeCall: Progress
+
+_Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `BUILD_PLAN.md`; the details behind each item are in `DECISIONS.md`. Item IDs (F1.2, S3.1, …) are for referring to rows in chat._
+
+**Last updated:** Fri 4 Dec 2026, night · **Latest commit:** `1430c51` (pushed; verifier not yet committed) · **Tests:** 252 passing; regression scenarios 7/7; `evals/live_probe.py` for Gemini Live without a phone
+
+**Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
+
+## Now
+- ▶️ **Next item:** S1.1, simulated blood banks (personas) — started Fri night
+- **Friday is done** apart from F2.6 (copied with the blocks that need it)
+- **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
+
+## Counts
+| Day | Items | ✅ | 🟡 | ▶️ / ⬜ | ⏸️ | ❓ | ✂️ |
+|---|---|---|---|---|---|---|---|
+| Friday | 36 | 34 | 0 | 1 | 1 | 0 | 0 |
+| Saturday | 40 | 0 | 2 | 38 | 0 | 0 | 0 |
+| Sunday | 29 | 5 | 0 | 23 | 0 | 1 | 0 |
+| Loose ends | 7 | 3 | 0 | 2 | 0 | 2 | 0 |
+
+## Milestones
+| | Milestone | Status | What's left |
+|---|---|---|---|
+| M1 | Text conversation + live data | ✅ | — |
+| M2 | One verified real call | ✅ | — (verified on all 7 real calls) |
+| M3 | 6 parallel calls, agent-driven | ⬜ | S1–S3 |
+| M4 | Console | ⬜ | S4–S5 |
+| M5 | Hold + SMS | ⬜ | S6 |
+| M6 | Deployed | 🟡 | Started early (U1.1–U1.5); U1.6–U1.11, U2, U5 |
+| M7 | Submitted | ⬜ | U6–U8. Deadline Sun 6 Dec, 20:00 |
+
+---
+
+## Friday 4 Dec
+
+### F1 Accounts ✅
+| # | Item | Status | Notes |
+|---|---|---|---|
+| F1.1 | Check the hackathon credit | ✅ | ₹9,244 until 1 Jan 2027, plus ₹28,569 welcome credit |
+| F1.2 | Create the project and link billing | ✅ | `lifecall-hack-0412` |
+| F1.3 | Enable the APIs | ✅ | |
+| F1.4 | Budget alert | ✅ | "LifeCall" ₹9,244, alerts at 50% and 80% |
+| F1.5 | Firestore with TTLs | ✅ | asia-south1, TTL on `expire_at` |
+| F1.6 | Service account and roles | ✅ | `lifecall-vm@…`, 6 roles |
+| F1.7 | Read the Terms on code reuse | ✅ | Reuse allowed with rights; no employer code or data |
+
+### F2 Repo skeleton 🟡
+| # | Item | Status | Notes |
+|---|---|---|---|
+| F2.1 | Private GitHub repo | ✅ | `sanithvarma0/lifecall` |
+| F2.2 | Engine from AgentHire: `voice/engine/*`, `text_mode.py`, `worker.py`, style files, `text_match.py`, `settings.py` | ✅ | |
+| F2.3 | `setup_phone.py` from SevaMitra | ✅ | Plus `check_phone.py` (read-only check) |
+| F2.4 | `pyproject.toml`, `.env.example`, `config.yaml` | ✅ | |
+| F2.5 | README section "What came from earlier work" | ✅ | Extend it as more modules are copied |
+| F2.6 | Remaining AgentHire modules: `calls.py`, `guardrails.py`, `events.py`, `mode.py`, `messages.py` | ⬜ | Copied in the block that first needs each: guardrails + calls in S2, events + mode in S4, messages in S6 |
+
+### F3 Gemini model layer ✅
+| # | Item | Status | Notes |
+|---|---|---|---|
+| F3.1 | `backend/llm.py`: streamed text, function calling, structured output on Vertex | ✅ | Thought signatures kept in history |
+| F3.2 | Text conversation moved to Gemini | ✅ | `thinking_level: LOW` |
+| F3.3 | `kinds.yaml`: `blood_bank_availability`, `hold_request` | ✅ | Rules tuned on the real calls |
+| F3.4 | Text-mode runs in te/hi/en with a Gemini persona | ✅ | `evals/quick.py`, `evals/latency.py` |
+
+### F4 Live data ✅
+| # | Item | Status | Notes |
+|---|---|---|---|
+| F4.1 | `sources/eraktkosh.py`: directory and stock | ✅ | Fixtures for district 902 |
+| F4.2 | `sources/places.py`: geocoding and contact details | ✅ | Only `place_id` and lat/lng stored |
+| F4.3 | `jobs/refresh.py` and `store.py` | ✅ | Safe to repeat |
+| F4.4 | Load the facilities | ✅ | 157 centres (142 with a valid phone) |
+| F4.5 | Geocode them | ✅ | 134 matched, 16 weak, 7 unmatched (L1) |
+
+### F5 Voice test 🟡
+| # | Item | Status | Notes |
+|---|---|---|---|
+| F5.1 | `setup_phone.py --check`; Twilio India voice permission | ✅ | Existing trunk reused |
+| F5.2 | Worker with `VOICE_MODE=live` (Gemini 3.8 Live) | ✅ | Runs on the VM |
+| F5.3 | `call_me.py` to the builder's phone | ✅ | Test mode only |
+| F5.4 | Real calls: Telugu and Hindi | ✅ | 4 Telugu + 3 Hindi; median 0.42–0.48 s from the VM; 13 fixes, each with a test |
+| F5.5 | Worker with `VOICE_MODE=cascade` (A1): transcribe-live → 3.8 Flash → Chirp 3 HD | ⏸️ | Kept as the alternative, not built. Build it only if Gemini Live fails the noisy-line call (F5.7) or a later test |
+| F5.6 | Pick the set-up and log it in DECISIONS | ✅ | Gemini Live (B) is primary; cascade (A1) is the alternative |
+| F5.7 | Noisy-line calls A (filter off) and B (BVCTelephony on) | ✅ | Both right and verified, median 0.42 s each. Builder's view of the audio pending (L6) |
+| F5.8 | Telugu voice | ✅ | Sulafat |
+| F5.9 | Confirm the "nothing said after goodbye" fix on a call | ✅ | Call A log: "Cut a speech created after the goodbye" |
+
+### F6 Verifier ✅
+| # | Item | Status | Notes |
+|---|---|---|---|
+| F6.1 | `backend/verifier.py`: transcript → `CallOutcome` (Gemini structured output, thinking MEDIUM) | ✅ | Each fact's check type and each outcome's backing fact come from `kinds.yaml` |
+| F6.2 | Quote check: each fact's quote is in the other side's cited line | ✅ | The agent's own lines never count |
+| F6.3 | Number, time and yes/no checks, incl. Hindi and Telugu number words | ✅ | Words in `backend/lang/numbers.yaml` and `negation.yaml`, not code |
+| F6.4 | Unit tests | ✅ | 180 cases: every number spelling, negation, grounding of real-call lines |
+| F6.5 | Run it on the 7 real-call logs | ✅ | 7/7 right; corrected the first Hindi call (live: not available → available) and recovered call 1's lost fact. `scripts/verify_calls.py` |
+
+---
+
+## Saturday 5 Dec
+
+### S1 Simulated blood banks
+| # | Item | Status | Notes |
+|---|---|---|---|
+| S1.1 | `persona.py` with 6 behaviours | ⬜ | as_portal, none_today, one_unit_needs_form, switch_to_hindi, no_answer, + one more |
+| S1.2 | `voice/facility_worker.py`: Gemini Live persona as the "facility" | ⬜ | |
+| S1.3 | Hospital background noise in personas | ⬜ | On the cut list (#4) |
+| S1.4 | `calls.dispatch_facility()` | ⬜ | |
+| S1.5 | One simulated call end to end | ⬜ | |
+| S1.6 | Label simulated answers as simulated everywhere | ⬜ | Never cut |
+
+### S2 Parallel calls
+| # | Item | Status | Notes |
+|---|---|---|---|
+| S2.1 | `batch.py`: one task per call, call states | ⬜ | |
+| S2.2 | Stop rule (2 confirmations) and no-answer retry | ⬜ | Retry is on the cut list (#6) |
+| S2.3 | `can_dial` limits (allow-list, rate, cool-down, do-not-call, max per request) | ⬜ | Never cut |
+| S2.4 | `facilities.find / rank / build_batch` with a fresh Places contact | ⬜ | Widening 5 → 10 → 20 km |
+| S2.5 | 1 real + 5 simulated calls from a script | ⬜ | |
+| S2.6 | Check LiveKit and Gemini Live concurrency | ⬜ | Needs at least 11 sessions |
+
+### S3 ADK agent + intake → M3
+| # | Item | Status | Notes |
+|---|---|---|---|
+| S3.1 | `agent/coordinator.py` (ADK) | ⬜ | |
+| S3.2 | The 7 tools | ⬜ | find_facilities, rank_facilities, place_calls_batch, wait_for_results, request_hold, notify_requester, update_map |
+| S3.3 | `agent.step` events | ⬜ | |
+| S3.4 | `intake.py`: voice request → `ParsedRequest` | ⬜ | |
+| S3.5 | Go/no-go at hour 8: fixed tool order if M3 isn't reached | ⬜ | |
+
+### S4 API + SSE
+| # | Item | Status | Notes |
+|---|---|---|---|
+| S4.1 | Endpoints (LLD §10) | ⬜ | |
+| S4.2 | Events in Firestore | ⬜ | |
+| S4.3 | SSE with replay | ⬜ | |
+
+### S5 Console → M4
+| # | Item | Status | Notes |
+|---|---|---|---|
+| S5.1 | Request screen: record, chips, read-back, language, confirm | ⬜ | |
+| S5.2 | Call tiles: status, transcript, labels | ⬜ | |
+| S5.3 | Listen live | ⬜ | On the cut list (#3) |
+| S5.4 | Results: facts with quotes, "not confirmed", grey portal hint | ⬜ | |
+| S5.5 | Leaflet map | ⬜ | |
+| S5.6 | KPIs | ⬜ | |
+| S5.7 | TEST MODE ON banner and PIN-locked switch | ⬜ | Needs L2 |
+
+### S6 Hold + SMS → M5
+| # | Item | Status | Notes |
+|---|---|---|---|
+| S6.1 | `hold_request` call type | 🟡 | In `kinds.yaml`; not yet used on a call |
+| S6.2 | `POST /hold` approval | ⬜ | |
+| S6.3 | `request_hold` tool | ⬜ | |
+| S6.4 | `notify_requester` + `can_message` | ⬜ | Never cut |
+| S6.5 | Twilio India SMS permission | ⬜ | |
+| S6.6 | Hand-off screen with SMS preview | ⬜ | |
+
+### S7 Cost and latency
+| # | Item | Status | Notes |
+|---|---|---|---|
+| S7.1 | Usage events: call minutes, Gemini tokens, Live audio minutes, SMS | ⬜ | |
+| S7.2 | Prices in `config.yaml` | ⬜ | All `null` today |
+| S7.3 | Cost-per-search panel | ⬜ | On the cut list (#5): keep a README table instead |
+| S7.4 | Per-call latency (median, p90) in the console | ⬜ | The worker already logs it per turn |
+
+### S8 Evals
+| # | Item | Status | Notes |
+|---|---|---|---|
+| S8.1 | Scenarios: 6 behaviours × te/hi/en | 🟡 | Started early: `evals/regression.py`, 7 scenarios from the 4 Dec calls, Gemini-judged checks |
+| S8.2 | Checks: no price talk, never claims to be human, says AI when asked, facts verified | ⬜ | |
+| S8.3 | Fix failures | ⬜ | |
+
+---
+
+## Sunday 6 Dec
+
+### U1 Deploy (started early)
+| # | Item | Status | Notes |
+|---|---|---|---|
+| U1.1 | VM, static IP, SSH via IAP only | ✅ | `lifecall-vm`, e2-standard-4, asia-south1-a |
+| U1.2 | Secrets in Secret Manager | ✅ | `push_secrets.py`; loaded into tmpfs by `load_secrets.py` |
+| U1.3 | `lifecall-secrets` service | ✅ | |
+| U1.4 | `lifecall-caller` service | ✅ | Registers as `lifecall-caller` in LiveKit India South |
+| U1.5 | Ops Agent | ✅ | Installed; logs in Cloud Logging not yet checked |
+| U1.6 | Code moved through git with a read-only deploy key | ❓ | Needs L3; the VM runs from copied files for now |
+| U1.7 | `lifecall-api` and `lifecall-facility` services | ⬜ | After S1 and S4 |
+| U1.8 | Caddy + HTTPS on sslip.io, web firewall rule | ⬜ | |
+| U1.9 | Seed data on the VM | ⬜ | |
+| U1.10 | `deploy.ps1` / `deploy_remote.sh` | ⬜ | |
+| U1.11 | Places key restricted to the VM's IP | ⬜ | |
+
+### U2 Smoke tests
+| # | Item | Status | Notes |
+|---|---|---|---|
+| U2.1 | Smoke test (DEPLOYMENT §11), first run | ⬜ | |
+| U2.2 | Fix what fails | ⬜ | |
+| U2.3 | Smoke test, second run | ⬜ | |
+
+### U3 Agent Engine (first on the cut list)
+| # | Item | Status | Notes |
+|---|---|---|---|
+| U3.1 | Deploy the ADK coordinator to Vertex AI Agent Engine | ⬜ | |
+| U3.2 | Tools call the back end's internal API | ⬜ | |
+| U3.3 | `AGENT_RUNTIME=agent_engine`; rerun one smoke request | ⬜ | Keep the local runner if not working within 1.5 h |
+
+### U4 Safeguards
+| # | Item | Status | Notes |
+|---|---|---|---|
+| U4.1 | Safeguards screen in the console | ⬜ | |
+| U4.2 | README section: consent, AI disclosure, test mode, dial allow-list, holds, data retention | ⬜ | |
+
+### U5 Rehearse + freeze → M6
+| # | Item | Status | Notes |
+|---|---|---|---|
+| U5.1 | 3 full rehearsals | ⬜ | |
+| U5.2 | `demo-final` tag and disk snapshot | ⬜ | |
+
+### U6 Video
+| # | Item | Status | Notes |
+|---|---|---|---|
+| U6.1 | `DEMO.md` shot list | ⬜ | Still a stub |
+| U6.2 | Record | ⬜ | |
+| U6.3 | Edit, with English subtitles | ⬜ | 1–2 min |
+
+### U7 README + LinkedIn
+| # | Item | Status | Notes |
+|---|---|---|---|
+| U7.1 | README: problem, architecture, Gemini usage, data sources, how to run | ⬜ | |
+| U7.2 | README: reused / simulated / real parts, safeguards, unit economics, latency, roadmap | ⬜ | |
+| U7.3 | LinkedIn post | ⬜ | |
+
+### U8 Submit → M7
+| # | Item | Status | Notes |
+|---|---|---|---|
+| U8.1 | Form: URL, repo link, video, post | ⬜ | |
+| U8.2 | Submit by 20:00 | ⬜ | |
+
+---
+
+## Loose ends
+| # | Item | Who | Status | Notes |
+|---|---|---|---|---|
+| L1 | 7 centres without a Places match | Claude | ⬜ | Fix in `data/overrides.yaml` (file not created yet) |
+| L2 | `TEST_MODE_PIN` | Builder | ❓ | Set it in `.env`; the console's test-mode switch stays locked until then |
+| L3 | VM deploy key | Builder | ❓ | Add the VM's read-only key in GitHub (DEPLOYMENT §6) |
+| L4 | Hindi and English voices | Builder | ⬜ | Still Kore; optional |
+| L5 | Commit `PROGRESS.md`, `CLAUDE.md`, the verifier and noise cancellation | Claude | ✅ | Committed with the Friday-night call fixes |
+| L6 | Noise filter: A choppy, B clean (builder) | Builder | ✅ | BVCTelephony stays on |
+| L7 | Natural conversation under teasing: one opening, wrong number only when said, closing line then hang-up | Builder + Claude | ✅ | Live call 8a0e: one greeting, one goodbye then hang-up; verifier corrects the live outcome. Gemini Live still re-greets occasionally (known) |
+
+## Cut so far
+_None yet. F5.5 (cascade set-up) is kept as an alternative, not cut._

@@ -25,6 +25,15 @@ BEHAVIOURS = {
                            "doctor's signed requisition form.",
     "switch_to_hindi": "You have 2 units and can keep them until 4 pm. After your first reply, switch to Hindi "
                        "and stay in it.",
+    # The builder's tease test on 4 Dec: a joke must not be taken as a wrong number.
+    "jokes_first": "You have none of the requested blood group today. Your first reply is only a joke, as if this "
+                   "were a restaurant: say you have chicken biryani. If they ask whether this is the blood bank, "
+                   "say yes, it is, and then answer honestly.",
+    # The builder's test on 4 Dec: teasing the caller to see whether it repeats itself mechanically.
+    "annoyer": "You have none of the requested blood group today, but you are bored and tease the caller instead "
+               "of answering: tell them to ask again, to repeat it, to ask ten times, to ask with a namaskaram, "
+               "and greet them again. Keep teasing for up to six replies. If the caller stops repeating itself "
+               "and says it will call back later, let it go.",
 }
 
 PERSONA = """You are the person answering the phone at a busy licensed blood bank in India. This is a role-play test.

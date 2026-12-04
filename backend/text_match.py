@@ -10,6 +10,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Iterable
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
 
 # Devanagari and Telugu, as code points. Their vowel signs are combining marks,
 # which a plain word pattern would split words on.
@@ -70,3 +76,82 @@ def numbers(text: str) -> set[int]:
         if digits:
             found.add(int(digits))
     return found
+
+
+# --- number words and negation (build/LLD.md, section 9.3) ---------------------
+# The words themselves are language data in backend/lang/*.yaml, not code.
+
+LANG_DIR = Path(__file__).resolve().parent / "lang"
+
+
+def _phrase(entry: Any) -> tuple[str, ...]:
+    """A data-file entry as normalised words, so it compares like a transcript does."""
+    return tuple(words(str(entry)))
+
+
+@lru_cache
+def _number_words() -> tuple[dict[tuple[str, ...], int], list[tuple[str, int]], frozenset[int]]:
+    data = yaml.safe_load((LANG_DIR / "numbers.yaml").read_text(encoding="utf-8"))
+    whole: dict[tuple[str, ...], int] = {}
+    prefixes: list[tuple[str, int]] = []
+    for key, forms in data["numbers"].items():
+        value = int(float(key))  # "dhai" (2.5) reads as hour 2
+        for entry in forms.get("whole", []):
+            if phrase := _phrase(entry):
+                whole[phrase] = value
+        for entry in forms.get("prefix", []):
+            if phrase := _phrase(entry):
+                prefixes.append((phrase[0], value))
+    prefixes.sort(key=lambda item: len(item[0]), reverse=True)  # longest first: 15 before 10
+    return whole, prefixes, frozenset(int(t) for t in data.get("tens", []))
+
+
+@lru_cache
+def _negation_words() -> tuple[set[tuple[str, ...]], list[str]]:
+    data = yaml.safe_load((LANG_DIR / "negation.yaml").read_text(encoding="utf-8"))
+    whole = {p for entry in data.get("whole", []) if (p := _phrase(entry))}
+    inside = [p[0] for entry in data.get("inside", []) if (p := _phrase(entry))]
+    return whole, inside
+
+
+def _phrase_at(said: list[str], i: int, phrases: Iterable[tuple[str, ...]]) -> tuple[str, ...] | None:
+    return next((p for p in phrases if tuple(said[i:i + len(p)]) == p), None)
+
+
+def _word_numbers(said: list[str]) -> list[int | None]:
+    """The number each word stands for, or None."""
+    whole, prefixes, _ = _number_words()
+    values: list[int | None] = []
+    for i, word in enumerate(said):
+        phrase = _phrase_at(said, i, whole)
+        if phrase is not None:
+            values.append(whole[phrase])
+            continue
+        values.append(next((v for prefix, v in prefixes if word.startswith(prefix)), None))
+    return values
+
+
+def numbers_in(text: str) -> set[int]:
+    """Every number in the text: digits in any script, and number words in English,
+    Hindi and Telugu (both scripts). "twenty one" also gives 21."""
+    found = numbers(text)
+    said = words(text)
+    values = _word_numbers(said)
+    tens = _number_words()[2]
+    for i, value in enumerate(values):
+        if value is None:
+            continue
+        found.add(value)
+        following = values[i + 1] if i + 1 < len(values) else None
+        if value in tens and following is not None and 1 <= following <= 9:
+            found.add(value + following)
+    return found
+
+
+def negated(text: str) -> bool:
+    """Whether the text says no, not, or none left, in any of the app's languages."""
+    whole, inside = _negation_words()
+    said = words(text)
+    if any(_phrase_at(said, i, whole) for i in range(len(said))):
+        return True
+    return any(part in word for word in said for part in inside)

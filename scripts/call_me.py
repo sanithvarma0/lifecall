@@ -80,6 +80,7 @@ def print_log(path) -> None:
     turns = [t["stopped_to_voice_s"] for t in data["turns"]]
     if turns:
         print(f"\n--- turn latency (other side stops -> agent voice): {turns}  median {sorted(turns)[len(turns) // 2]} s")
+    print(f"\nnoise cancellation: {data.get('noise_cancellation', 'not logged')}")
     print("\n--- result")
     print(json.dumps(data.get("result"), ensure_ascii=False, indent=2))
     print(f"\nlog: {path}")
@@ -98,6 +99,10 @@ def main() -> None:
     parser.add_argument("--voice", default=None, help="A Gemini Live voice for this call, e.g. Sulafat, Achird")
     parser.add_argument("--gender", default=None, choices=["female", "male"],
                         help="The --voice's gender, for gendered word forms (required with --voice)")
+    parser.add_argument("--noise", default=None, choices=["telephony", "none"],
+                        help="Noise filter for this call (default: config.yaml voice.noise_cancellation)")
+    parser.add_argument("--tools", default=None, choices=["blocking", "non_blocking"],
+                        help="Gemini Live tool behaviour for this call (default: config.yaml)")
     parser.add_argument("--wait", type=int, default=300, help="Seconds to wait for the call log")
     args = parser.parse_args()
 
@@ -110,6 +115,10 @@ def main() -> None:
             "need": {"group": args.group, "component": args.component, "units": args.units}}
     if args.voice:
         meta["voice"], meta["gender"] = args.voice, args.gender
+    if args.noise:
+        meta["noise_cancellation"] = args.noise
+    if args.tools:
+        meta["tool_behaviour"] = args.tools
     asyncio.run(place_call(settings, to, meta))
     path = CALL_LOG_DIR / f"{call_id}.json"
     print(f"Call {call_id} placed. Answer your phone and play the blood bank. Waiting for the call to end...",

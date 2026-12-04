@@ -11,6 +11,7 @@ This folder holds **LifeCall**, an entry for the *Build with Google Gemini* hack
 Build window ends **6 Dec 2026**; prototype evaluation is 7–13 Dec. Demo-first: a working end-to-end flow beats completeness.
 
 ## Read these first
+- `build/PROGRESS.md`: where the build stands (milestones, blocks, loose ends, next item). Update it at the end of each block, alongside `build/DECISIONS.md`
 - `docs/00_README.md`: summary, dates, next actions
 - `docs/04_lifecall_solution_design.md`: the engineering spec (flow, data sources, ranking, tools, conversation kinds, data model, guardrails). Items marked *(verify)* must be checked against current docs or real data before you rely on them.
 - `docs/05_build_plan.md`: day-by-day plan, AgentHire reuse map, how to test parallel calls, risks, open questions, decisions log

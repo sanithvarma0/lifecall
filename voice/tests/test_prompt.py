@@ -85,6 +85,26 @@ def test_style_guides_address_hospital_staff_without_familiar_terms() -> None:
         assert "charge" not in text.lower()  # LifeCall never talks price
 
 
+def test_greets_once_never_repeats_a_sentence_and_is_not_baited() -> None:
+    """Noisy-line call A and the re-test (4 Dec): the agent greeted again whenever greeted, and
+    asked the same sentence about ten times when the builder kept saying "ask again"."""
+    text = build_instructions(availability_record(), "female")
+    assert "Start your first turn with a short greeting, even if they said hello first" in text
+    assert "After your first turn, never greet again" in text
+    assert "Begin with a short greeting" in get_kind("blood_bank_availability").opening_requirements[0]
+    assert "Never say the same sentence twice" in text
+    assert "do not play along" in text and "say you will call back later" in text
+    end_when = get_kind("blood_bank_availability").end_when
+    assert "they still refuse or keep teasing" in end_when and "A bad line or a question from them is not a refusal" in end_when
+    assert "A bad line is not a refusal" in text
+
+
+def test_opening_names_the_component_as_staff_say_it() -> None:
+    """Most first replies on 4 Dec were "not understood": the full English component name is hard on a phone."""
+    reqs = " ".join(get_kind("blood_bank_availability").opening_requirements)
+    assert "short name blood-bank staff use" in reqs and "two short sentences" in reqs
+
+
 def test_patient_name_is_withheld_on_availability_calls() -> None:
     kind = get_kind("blood_bank_availability")
     assert "the patient's name" in kind.withheld
@@ -161,3 +181,16 @@ def test_live_worker_keeps_timings_in_config_and_model_notes_in_the_prompt() -> 
     # Numbers and text only: LIVE_LANGUAGES (te -> te-IN) is a fixed code table, not a setting.
     assert not re.search(r"^[A-Z_]+\s*=\s*[\d(\"']", worker, re.MULTILINE), "module-level constant in worker.py"
     assert "Say nothing" not in worker and "This note is for you" not in worker
+
+def test_wrong_number_only_when_they_say_so() -> None:
+    """Tease test (4 Dec): a joke ("chicken biryani undi") was set as a wrong number."""
+    rules = " ".join(get_kind("blood_bank_availability").rules)
+    assert "wrong number only when they say" in rules and "ask once whether you have reached" in rules
+    assert "dialled the wrong number" in rules
+    assert "ask first" in outcome_meanings("blood_bank_availability")[Outcome.WRONG_NUMBER]
+
+
+def test_a_settled_outcome_asks_for_the_goodbye() -> None:
+    from voice.engine.prompt import CUES
+
+    assert "This outcome ends the call" in CUES["settled"] and "say nothing more" in CUES["settled"]

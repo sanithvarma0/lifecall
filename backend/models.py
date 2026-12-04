@@ -9,7 +9,7 @@ to this file as each part is built.
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -31,6 +31,9 @@ class Outcome(StrEnum):
     NO_ANSWER = "no_answer"
     HOLD_CONFIRMED = "hold_confirmed"
     HOLD_REFUSED = "hold_refused"
+    # Set only by the verifier, when the transcript does not back the outcome the
+    # model chose. Never offered to the live agent (not in any outcome_meanings).
+    UNCLEAR = "unclear"
 
 
 AVAILABILITY_KIND = "blood_bank_availability"
@@ -40,7 +43,10 @@ _NO_ANSWER = ("no person answered: the phone was not picked up, or only voicemai
               "answered")
 _DECLINED = ("they refused to talk at all, refused to say whether it is available, or asked not to be "
              "called again")
-_WRONG_NUMBER = "this is not a blood bank or blood centre, or not the place that was meant to be called"
+# Tease test (4 Dec): "chicken biryani undi" (a joke) was set as a wrong number. Like LiveKit's
+# EndCallTool ("do not call when intent is unclear"), an odd answer is not enough.
+_WRONG_NUMBER = ("they said this is not a blood bank or blood centre, or not the place that was meant to be "
+                 "called (an odd or joking answer is not enough: ask first)")
 _CALL_BACK = ("they could not answer now and asked to be called back later, or asked you to call another "
               "number or department")
 
@@ -105,6 +111,8 @@ class FactSpec(BaseModel):
     name: str = Field(description="Short identifier, used when the fact is recorded")
     description: str = Field(description="What to find out, in plain words")
     required: bool = True
+    check: Literal["yes_no", "number", "time", "text"] = Field(
+        default="text", description="How the verifier checks the value against the quote (backend/verifier.py)")
 
 
 class ConversationRecord(BaseModel):
@@ -164,6 +172,32 @@ class CallResult(BaseModel):
 
     def fact(self, name: str) -> CollectedFact | None:
         return next((f for f in self.facts if f.name == name), None)
+
+
+class VerifiedFact(BaseModel):
+    """A fact the verifier found in a call's transcript (build/LLD.md, section 9.1)."""
+
+    name: str
+    value: str
+    quote: str = Field(description="The other side's exact words")
+    line_no: int = Field(description="The transcript line the quote is from (1-based)")
+    confirmed: bool = Field(default=False, description="Set by code checks only; the model's view is ignored")
+    reason: str = Field(default="", description="Why it is not confirmed; empty when confirmed")
+
+
+class CallOutcome(BaseModel):
+    """A call's verified result: what the console shows and the ranking uses."""
+
+    call_id: str
+    kind: str
+    outcome: Outcome
+    model_outcome: Outcome = Field(description="What the model chose before the code checks")
+    facts: list[VerifiedFact] = Field(default_factory=list)
+    language: Language
+    summary_en: str = Field(description="One line for the console, built from confirmed facts only")
+
+    def confirmed(self, name: str) -> VerifiedFact | None:
+        return next((f for f in self.facts if f.name == name and f.confirmed), None)
 
 
 class Event(BaseModel):

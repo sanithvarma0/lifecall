@@ -1,0 +1,91 @@
+# Number words the verifier reads in quotes (build/LLD.md, section 9.3), used by
+# backend/text_match.py `numbers_in`. Language data, not code: add spellings here.
+#
+#   whole:  must be a whole word (Hindi, English, and Latin-script Telugu)
+#   prefix: a word starting with it counts (Telugu script, where endings join the word:
+#           "రెండే", "మూడున్నాయి"). The longest match wins, so 15 beats 10.
+# Spellings are compared after text_match's normalising (chandrabindu = anusvara, nukta
+# ignored, lower case), so one form of each is enough.
+#
+# Left out on purpose: Latin "do" (English "we do have"), "tin", "bara" (big), "bis".
+# Known ambiguity: Hindi "दो" is also "give" ("रख दो"), so a quote with it reads as 2.
+
+numbers:
+  1:
+    whole: [one, ek, okati, oka, okka, okkati, एक, वन, వన్]
+    prefix: [ఒకటి, ఒక్క, ఒక]
+  2:
+    whole: [two, rendu, दो, टू, టూ]
+    prefix: [రెండు, రెండ]
+  3:
+    whole: [three, teen, moodu, mudu, तीन, थ्री, త్రీ]
+    prefix: [మూడు, మూడ]
+  4:
+    whole: [four, chaar, char, naalugu, nalugu, चार, फोर, ఫోర్]
+    prefix: [నాలుగు, నాలుగ]
+  5:
+    whole: [five, paanch, panch, aidu, ayidu, पांच, फाइव, ఫైవ్]
+    prefix: [ఐదు, అయిదు]
+  6:
+    whole: [six, chhe, chhah, aaru, aru, छह, छः, छे, सिक्स, సిక్స్]
+    prefix: [ఆరు]
+  7:
+    whole: [seven, saat, edu, yedu, सात, सेवन, సెవెన్]
+    prefix: [ఏడు]
+  8:
+    whole: [eight, aath, enimidi, आठ, एट, ఎయిట్]
+    prefix: [ఎనిమిది]
+  9:
+    whole: [nine, nau, tommidi, नौ, नाइन, నైన్]
+    prefix: [తొమ్మిది]
+  10:
+    whole: [ten, das, padi, दस, टेन, టెన్]
+    prefix: [పది]
+  11:
+    whole: [eleven, gyarah, padakondu, ग्यारह]
+    prefix: [పదకొండు]
+  12:
+    whole: [twelve, barah, pannendu, बारह]
+    prefix: [పన్నెండు]
+  13:
+    whole: [thirteen, terah, padamudu, तेरह]
+    prefix: [పదమూడు]
+  14:
+    whole: [fourteen, chaudah, padnalugu, चौदह]
+    prefix: [పద్నాలుగు]
+  15:
+    whole: [fifteen, pandrah, padihenu, पंद्रह]
+    prefix: [పదిహేను]
+  16:
+    whole: [sixteen, solah, padaharu, सोलह]
+    prefix: [పదహారు]
+  17:
+    whole: [seventeen, satrah, padihedu, सत्रह]
+    prefix: [పదిహేడు]
+  18:
+    whole: [eighteen, atharah, paddenimidi, अठारह]
+    prefix: [పద్దెనిమిది]
+  19:
+    whole: [nineteen, unnis, pandommidi, उन्नीस]
+    prefix: [పందొమ్మిది]
+  20:
+    whole: [twenty, bees, iravai, बीस]
+    prefix: [ఇరవై]
+  21:
+    whole: [ikkis, इक्कीस]
+  22:
+    whole: [bais, बाईस]
+  23:
+    whole: [teis, तेईस]
+  24:
+    whole: [chaubis, चौबीस]
+  # Hindi words for "one and a half" and "two and a half", read as their whole hour
+  # ("dhai baje" is half past two).
+  1.5:
+    whole: [dedh, डेढ़]
+  2.5:
+    whole: [dhai, ढाई]
+
+# A tens word followed by a units word makes one number: "twenty one" = 21,
+# "ఇరవై ఒకటి" = 21. Hindi 21-24 are single words, listed above.
+tens: [20]

@@ -90,3 +90,14 @@ def test_status_note_follows_the_other_sides_line() -> None:
     sent = convo.client.sent[-1]
     assert sent[-2] == {"role": "user", "content": "yes"}
     assert sent[-1]["role"] == "system" and "Still to find out" in sent[-1]["content"]
+
+
+def test_malayalam_and_kannada_letters_in_telugu_become_telugu() -> None:
+    """Noisy-line call B (4 Dec): Gemini Live wrote "negative" with a Malayalam syllable."""
+    from voice.engine.speech_text import normalise_transcript
+
+    malayalam_ne = "\u0d28\u0d46"                     # Malayalam "ne"
+    assert normalise_transcript("\u0c13 " + malayalam_ne + "\u0c17\u0c1f\u0c3f\u0c35\u0c4d") == \
+        "\u0c13 \u0c28\u0c46\u0c17\u0c1f\u0c3f\u0c35\u0c4d"   # Telugu "O negative"
+    assert normalise_transcript("\u0cb9\u0cbe") == "\u0c39\u0c3e"   # Kannada "haa" -> Telugu
+    assert normalise_transcript("O negative \u0939\u0948") == "O negative \u0939\u0948"  # Hindi untouched

@@ -15,9 +15,9 @@ the format the engine and evals use; `to_gemini` converts it per request.
 from __future__ import annotations
 
 import json
+import threading
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from functools import lru_cache
 from types import SimpleNamespace
 from typing import Any
 
@@ -133,14 +133,25 @@ def _parse(arguments: str | dict | None) -> dict[str, Any]:
 
 # --- client --------------------------------------------------------------------
 
-@lru_cache
-def _client(project: str, location: str) -> Any:
-    from google import genai
-    from google.genai import types
+_CLIENTS: dict[tuple[str, str], Any] = {}
+_CLIENTS_LOCK = threading.Lock()
 
-    # Retries: venue and phone-hotspot networks drop connections (AgentHire lesson).
-    return genai.Client(vertexai=True, project=project or None, location=location,
-                        http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=4)))
+
+def _client(project: str, location: str) -> Any:
+    """One client per (project, location), shared by all threads. Built under a lock: with a
+    bare lru_cache, threads starting together built duplicates, and a discarded duplicate
+    closed the connection the others were using (regression run, 4 Dec)."""
+    with _CLIENTS_LOCK:
+        key = (project, location)
+        if key not in _CLIENTS:
+            from google import genai
+            from google.genai import types
+
+            # Retries: venue and phone-hotspot networks drop connections (AgentHire lesson).
+            _CLIENTS[key] = genai.Client(
+                vertexai=True, project=project or None, location=location,
+                http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=4)))
+        return _CLIENTS[key]
 
 
 class Gemini:

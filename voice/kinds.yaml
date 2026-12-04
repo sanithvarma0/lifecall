@@ -19,6 +19,7 @@
 #   rules                 how to behave in this kind of call
 #   end_when              when to close the call
 #   tools                 which tools the agent may call
+#   outcome_needs         outcome -> the fact the verifier must confirm for it to stand
 
 blood_bank_availability:
   channel: phone
@@ -28,12 +29,16 @@ blood_bank_availability:
   facts:
     - name: available
       description: Whether they have the requested blood group and component available right now (yes or no)
+      check: yes_no
     - name: units
       description: How many units of it they have right now; 0 if none
+      check: number
     - name: hold_possible
       description: Whether they will keep units aside for this patient (yes or no)
+      check: yes_no
     - name: hold_until
       description: Until what time they will keep the units aside, if they will
+      check: time
       required: false
     - name: documents
       description: What the family must bring to collect the blood, such as a form, a blood sample or an ID
@@ -48,8 +53,10 @@ blood_bank_availability:
       description: Another blood bank, hospital or phone number they suggest trying, if they suggest one
       required: false
   opening_requirements:
+    - Begin with a short greeting, even if they said hello first
     - Say that you are calling about an urgent blood requirement for a patient
-    - Ask whether they have the requested blood group and component available right now, naming both exactly as given
+    - Ask whether they have the requested blood group and component available right now, naming the blood group exactly as given and the component by the short name blood-bank staff use for it on the phone
+    - Keep it to two short sentences at most; they are busy and the line may be poor
   opening_must_not:
     - claim to be a person or give yourself a personal name
     - mention money, price or charges
@@ -67,9 +74,13 @@ blood_bank_availability:
     - Never promise anything on the family's behalf.
     - If they ask you to call back later, or to hold while they check, accept politely and note what they said.
     - If they tell you to ask somewhere else, ask once whether they can name the place or give its number, and record it as referred_to if they do. Never say you will call it yourself; the family's team decides who is called next. Then thank them and end the call.
-    - If they say this is not a blood bank or not the right place, apologise briefly and end the call.
-  end_when: You know whether the blood is available and, if it is, how many units and whether they will keep it aside; or they asked you to call back later; or it is the wrong number. Thank them and say goodbye once only.
+    - "Decide it is a wrong number only when they say this is not a blood bank or not the right place. If an answer sounds odd or like a joke, do not decide anything yet: ask once whether you have reached the blood bank, and go by their answer."
+    - When it is a wrong number, say sorry, that you must have dialled the wrong number, and end the call.
+  end_when: You know whether the blood is available and, if it is, how many units and whether they will keep it aside; or they asked you to call back later; or it is the wrong number; or you have asked twice and they still refuse or keep teasing instead of answering (then say you will call back later). A bad line or a question from them is not a refusal. Thank them and say goodbye once only.
   tools: [record_fact, set_outcome, mark_do_not_call, end_conversation]
+  outcome_needs:
+    available: {fact: available, value: "yes"}
+    not_available: {fact: available, value: "no"}
 
 hold_request:
   channel: phone
@@ -79,10 +90,13 @@ hold_request:
   facts:
     - name: hold_confirmed
       description: Whether they agreed to keep the units aside for this patient (yes or no)
+      check: yes_no
     - name: units_held
       description: How many units they will keep aside
+      check: number
     - name: hold_until
       description: Until what time they will keep them aside
+      check: time
     - name: documents
       description: What the family must bring to collect the blood
       required: false
@@ -100,5 +114,8 @@ hold_request:
     - Never negotiate or ask about price. If they mention a charge, just note it.
     - Never give medical advice, and never suggest another blood group or component. If they offer another group or component, or ask whether one would do, do not say whether it would work; say the doctor asked for this one, and carry on.
     - A hold is a request. Do not say the blood is reserved unless they clearly agree.
-  end_when: They have agreed to keep the units aside and said until when, or they have refused, or they asked you to call back later.
+  end_when: They have agreed to keep the units aside and said until when, or they have refused, or they asked you to call back later, or you have asked twice and they still refuse or keep teasing instead of answering (then say you will call back later). A bad line or a question from them is not a refusal.
   tools: [record_fact, set_outcome, mark_do_not_call, end_conversation]
+  outcome_needs:
+    hold_confirmed: {fact: hold_confirmed, value: "yes"}
+    hold_refused: {fact: hold_confirmed, value: "no"}

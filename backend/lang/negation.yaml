@@ -1,0 +1,64 @@
+# Words that say "no" or "none left", used by the verifier's yes/no check
+# (backend/text_match.py `negated`). A recorded "no" must quote one of these; a
+# recorded "yes" must not. Language data, not code: add spellings here.
+#
+#   whole:  must be a whole word (English, Hindi, Latin-script Telugu)
+#   inside: counts anywhere inside a word (Telugu script, where the negative is joined
+#           to the verb: "లేదండి", "ఇవ్వలేము")
+# Compared after text_match's normalising (chandrabindu = anusvara, nukta ignored, lower case).
+
+whole:
+  # English
+  - "no"
+  - not
+  - none
+  - nothing
+  - unavailable
+  - "don't"
+  - dont
+  - "can't"
+  - cant
+  - cannot
+  - unable
+  - finished
+  - nil
+  # Hindi, Latin script
+  - nahi
+  - nahin
+  - nai
+  - khatam
+  - khatm
+  # Hindi, Devanagari
+  - नहीं
+  - नही
+  - खतम
+  - खत्म
+  # Telugu, Latin script
+  - ledu
+  - levu
+  - ledandi
+  - kadu
+  - vaddu
+  - aipoyindi
+  - ayipoyindi
+  - kudaradu
+  - kudaradandi
+
+inside:
+  - లేదు
+  - లేవు
+  - లేదం
+  - లేను
+  - లేము
+  # With "andi" joined on: "చేయలేమండి" (we can't do it), "ఇవ్వలేనండి", "లేవండి".
+  # Call 8a0e (4 Dec): "రిజర్వ్ చేయలేమండి" was not read as no until these were added.
+  - లేమం
+  - లేనం
+  - లేవం
+  - కాదు
+  - కాదం
+  # "Not possible": "కుదరదు", "కుదరదండి".
+  - కుదరద
+  - వద్దు
+  - అయిపోయ
+  - అయిపో

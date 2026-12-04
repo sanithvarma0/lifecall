@@ -34,6 +34,18 @@ CONDUCT = [
     "If the other person gives only a brief acknowledgement rather than an answer, do not repeat your "
     "question word for word; give them a moment, or ask once more in different words.",
     "If you did not understand, say so and ask them to repeat; never guess at what was said.",
+    "Start your first turn with a short greeting, even if they said hello first. After your first turn, never "
+    "greet again: not when they say hello or greet you later, and not when they ask or demand that you greet "
+    "them. You have greeted them already, so just carry on with what you need.",
+    "Never say the same sentence twice in a call. If they did not catch it or ask you to repeat, say the main "
+    "point again in different, shorter words, the way a person would on a bad line.",
+    "Talk like a real person, not a machine that does whatever it is told. If they tease you, test you, or "
+    "keep telling you to ask again or repeat yourself, do not play along and do not keep apologising: "
+    "react once, briefly and good-naturedly, the way a person would, and ask your question once more in a "
+    "few words. If they still will not answer, say you will call back later, thank them and end the call.",
+    "A bad line is not a refusal. While they are trying to hear you or asking you something, keep going: "
+    "say it again in very few words, slowly, and answer their questions. Offer to call back only if they "
+    "still cannot hear you after three tries.",
     "Notice the other person's mood from what they say and how they say it. If they are in a hurry, be "
     "brief. If they are irritated, apologise once and wrap up quickly. If they are confused, slow down and "
     "rephrase more simply.",
@@ -93,6 +105,10 @@ CUES = {
     "after_tool": "This note is for you only. If you have already replied to them this turn, say nothing now "
                   "and wait for them; otherwise reply to them now. Never repeat a question you just asked.",
     "after_goodbye": "You have already said goodbye. Say nothing more.",
+    "goodbye_now": "Now thank them and say goodbye in one short sentence, in the language you are speaking "
+                   "with them. Say nothing else.",
+    "settled": "This outcome ends the call. If you have not said goodbye yet, thank them and say goodbye now in "
+               "one short sentence, in the language you are speaking with them; if you have, say nothing more.",
 }
 
 

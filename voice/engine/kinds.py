@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from backend.models import ConversationRecord, FactSpec, Language
 
@@ -20,6 +20,13 @@ KINDS_PATH = Path(__file__).resolve().parent.parent / "kinds.yaml"
 
 # The tools the conversation engine provides (docs/LLD.md, section 9).
 TOOL_NAMES = frozenset({"record_fact", "set_outcome", "mark_do_not_call", "end_conversation"})
+
+
+class OutcomeNeed(BaseModel):
+    """The confirmed fact an outcome needs before the verifier lets it stand."""
+
+    fact: str
+    value: str
 
 
 class Kind(BaseModel):
@@ -39,6 +46,17 @@ class Kind(BaseModel):
     rules: list[str] = Field(default_factory=list)
     end_when: str
     tools: list[str] = Field(min_length=1)
+    # Outcome -> the fact that must be confirmed from the transcript for it to stand
+    # (build/LLD.md, section 9.2). Outcomes not listed need no fact.
+    outcome_needs: dict[str, OutcomeNeed] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _outcome_needs_name_real_facts(self) -> "Kind":
+        names = {f.name for f in self.facts}
+        for outcome, need in self.outcome_needs.items():
+            if need.fact not in names:
+                raise ValueError(f"outcome {outcome!r} needs unknown fact {need.fact!r}")
+        return self
 
     @field_validator("tools")
     @classmethod

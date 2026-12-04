@@ -41,6 +41,11 @@ class VoiceSettings(BaseModel):
     language_voice: dict[str, str]
     # Gemini Live voice by gender, used when a language's voice names none.
     live_fallback: dict[Literal["male", "female"], str]
+    # Noise filter on the other side's audio before Gemini hears it (LiveKit's Krisp-based
+    # BVCTelephony, as in AgentHire and SevaMitra). Phone calls only.
+    noise_cancellation: Literal["telephony", "none"] = "telephony"
+    # How Gemini Live runs tools (voice/worker.py live_model).
+    live_tool_behaviour: Literal["non_blocking", "blocking"] = "non_blocking"
 
     @model_validator(mode="after")
     def _every_language_has_a_known_voice(self) -> "VoiceSettings":
@@ -76,6 +81,8 @@ class LiveCallTimings(BaseModel):
     quote_poll_s: float
     end_quiet_s: float
     end_max_wait_s: float
+    goodbye_wait_s: float
+    last_words_s: float
 
 
 class TurnTaking(BaseModel):

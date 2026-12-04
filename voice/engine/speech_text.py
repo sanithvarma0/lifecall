@@ -67,27 +67,29 @@ def words_in_script(text: str, code: str) -> int:
     return sum(any(low <= ord(c) <= high for c in word) for word in text.split())
 
 
-# Kannada (U+0C80 to U+0CFF) is laid out in parallel with Telugu (U+0C00 to U+0C7F).
-_KANNADA = (0x0C80, 0x0CFF)
-_KANNADA_TO_TELUGU = -0x80
+# Kannada (U+0C80 to U+0CFF) and Malayalam (U+0D00 to U+0D7F) are laid out in parallel
+# with Telugu (U+0C00 to U+0C7F): block start -> offset to the matching Telugu letter.
+_TO_TELUGU = {(0x0C80, 0x0CFF): -0x80, (0x0D00, 0x0D7F): -0x100}
 
 
 def normalise_transcript(text: str) -> str:
     """Fix a known speech-to-text slip before anything reads the transcript.
 
-    In auto-detect mode, short colloquial Telugu is sometimes written in Kannada
-    script (seen on a real call: Telugu came back as Kannada letters). This app
-    only handles Telugu, Hindi and English, so Kannada letters are moved to the
-    matching Telugu letters, which the parallel layout makes exact.
+    Telugu sometimes comes back partly in Kannada script (AgentHire, Sarvam auto-detect)
+    or Malayalam script (LifeCall noisy-line call, 4 Dec: Gemini Live wrote "negative" as
+    Telugu with a Malayalam syllable). This app only handles Telugu, Hindi and English,
+    so those letters are moved to the matching Telugu letters, which the parallel layout
+    makes exact.
     """
     import unicodedata
 
     def convert(char: str) -> str:
         code = ord(char)
-        if _KANNADA[0] <= code <= _KANNADA[1]:
-            telugu = chr(code + _KANNADA_TO_TELUGU)
-            if unicodedata.category(telugu) != "Cn":  # only where Telugu has that letter
-                return telugu
+        for (start, end), offset in _TO_TELUGU.items():
+            if start <= code <= end:
+                telugu = chr(code + offset)
+                if unicodedata.category(telugu) != "Cn":  # only where Telugu has that letter
+                    return telugu
         return char
 
     return "".join(convert(c) for c in text)

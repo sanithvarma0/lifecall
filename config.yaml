@@ -52,6 +52,15 @@ voice:
     en: en_default
   # Used only when a language's voice names no Gemini Live voice.
   live_fallback: {female: "Kore", male: "Puck"}
+  # Noise filter on the blood bank's audio before Gemini hears it: "telephony" is LiveKit's
+  # Krisp-based BVCTelephony (removes noise and other people's voices), "none" turns it off.
+  # Phone calls only: simulated blood banks join without a phone, keep their deliberate
+  # background noise, and use none of the Krisp minutes (100 a month on the free plan).
+  noise_cancellation: telephony
+  # How Gemini Live runs tools. non_blocking: it speaks while a tool runs and then answers the
+  # tool's result too (the cause of duplicate questions on 4 Dec). blocking: it waits for the
+  # result and speaks once. Chosen by evals/live_probe.py and a call (call_me.py --tools).
+  live_tool_behaviour: non_blocking
 
 # Starting values proven on phone calls in AgentHire; tune after the Day-1 call test.
 turn_taking:
@@ -66,11 +75,13 @@ turn_taking:
     join_wait_s: 60              # for the phone to join the room
     answer_wait_s: 45            # for the phone to be answered once it rings
     hello_wait_s: 3.0            # for their "hello" before the agent speaks anyway (an early opening was cut off)
-    opening_self_start_s: 1.5    # after a hello, for Gemini to begin by itself before asking it to (else it opened twice)
+    opening_self_start_s: 2.5    # after they STOP saying hello, for Gemini to begin by itself before asking (it took 1.55 s)
     quote_wait_s: 1.5            # for their words to be transcribed before a quoted fact is refused
     quote_poll_s: 0.2            # how often to re-check meanwhile
     end_quiet_s: 1.0             # after end_conversation, hang up once the agent has been quiet this long
     end_max_wait_s: 10.0         # and never wait longer than this
+    goodbye_wait_s: 1.5          # after end_conversation, for a goodbye to begin before asking for one
+    last_words_s: 1.0            # before closing the line, so the last words reach the phone
   unclear_turns_before_ending: 2
   dead_air_seconds: 3
   silence_seconds: 10
@@ -79,6 +90,11 @@ turn_taking:
 demo:
   script: true
   behaviours: [as_portal, none_today, one_unit_needs_form, switch_to_hindi, no_answer]
+
+# The post-call verifier (backend/verifier.py). It runs after the call, so it can think longer
+# than the live conversation; the code checks, not the model, decide what is confirmed.
+verifier:
+  thinking_level: MEDIUM
 
 # Prices for the cost-per-search panel (fill in from the Day-1 price check; INR).
 prices:
