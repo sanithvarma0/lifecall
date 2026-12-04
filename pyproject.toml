@@ -1,0 +1,36 @@
+[project]
+name = "lifecall"
+version = "0.1.0"
+description = "LifeCall: a voice agent that phones blood banks in parallel in Telugu, Hindi or English, keeps only answers proven by the call transcript, requests a hold and texts the details."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # App
+    "fastapi>=0.165",
+    "uvicorn[standard]>=0.54",
+    "pydantic>=2.14",
+    "httpx>=0.28",
+    "python-dotenv>=1.2",
+    "pyyaml>=6.0",
+    "python-multipart>=0.0.34",
+    # Google: Gemini on Vertex AI, ADK, Firestore, Secret Manager
+    "google-genai",
+    "google-adk",
+    "google-cloud-firestore",
+    "google-cloud-secret-manager",
+    # Voice (LiveKit Agents 1.8.x proven on real calls in AgentHire; Google plugin >= 1.8.5 for gemini-3.8-live)
+    "livekit-api>=1.2",
+    "livekit-agents[google,silero,turn-detector,sarvam]>=1.8.11,<1.9",
+    # Data
+    "rapidfuzz>=3",
+    "phonenumbers>=8",
+]
+
+[dependency-groups]
+dev = ["pytest>=9"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests", "voice/tests"]
+pythonpath = ["."]

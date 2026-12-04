@@ -1,0 +1,28 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*credentials*.json
+application_default_credentials.json
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Node / web
+node_modules/
+web/dist/
+
+# Local runs
+evals/last_run.md
+data/cache/
+*.log
+.DS_Store
+Thumbs.db
+
+# Local Claude settings
+.claude/settings.local.json

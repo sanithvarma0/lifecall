@@ -1,0 +1,53 @@
+# LifeCall product rules (build/LLD.md, section 11). No secrets here; those live in .env / Secret Manager.
+
+calls:
+  time_cap_s: 180
+  wrap_up_s: 150
+  ring_timeout_s: 30
+  retry_after_s: 120
+  agent_join_timeout_s: 10
+
+batch:
+  size: 6
+  stop_after_confirmed: 2
+  wait_timeout_s: 360
+  radius_steps_km: [5, 10, 20]
+  widening: false
+
+ranking:
+  fresh_confirm_min: 150
+  hint_fresh_h: 6
+  hint_stale_h: 24
+
+availability:
+  ttl_min: 150
+
+sources:
+  eraktkosh:
+    state: 36
+    districts: [902, 908, 920]   # Hyderabad, Rangareddy, Medchal-Malkajgiri
+    min_interval_s: 1
+    stock_cache_s: 600
+    refresh_at: "06:00"
+  places:
+    regeocode_days: 25
+  stock_source: eraktkosh        # or eka, after the Day-1 test
+
+voice:
+  default_language: te
+  end_of_turn_max_delay_s: 1.5
+  opening_pause_s: 1.0
+  thinking_level: LOW
+
+demo:
+  script: true
+  behaviours: [as_portal, none_today, one_unit_needs_form, switch_to_hindi, no_answer]
+
+# Prices for the cost-per-search panel (fill in from the Day-1 price check; INR).
+prices:
+  twilio_voice_india_per_min: null
+  twilio_sms_india: null
+  livekit_agent_per_min: null
+  gemini_live_audio_per_min: null
+  gemini_flash_per_mtok_in: null
+  gemini_flash_per_mtok_out: null

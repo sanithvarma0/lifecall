@@ -1,0 +1,98 @@
+# Call types (build/LLD.md, section 8). Format from AgentHire's voice/kinds.yaml.
+#
+# Each call type describes one sort of call as requirements for the model, never as
+# sentences to speak: the agent writes every line itself, in the call's language.
+# Nothing here names a facility, an area or a patient; those come from the request
+# at run time (as `shareable` values). Adding a call type means adding an entry here.
+#
+# Fields:
+#   channel               phone or browser
+#   acting_for            who the agent works for in this call
+#   counterpart           who the agent is talking to
+#   goal                  what the call is for, in one sentence
+#   facts                 what must be found out
+#   opening_requirements  what the agent's first turn must convey
+#   opening_must_not      what the agent's first turn must not do (checked before it is spoken)
+#   second_turn_requirements  what the next turn must convey, once they confirm who they are
+#   follow_language       whether the call follows the language the other side speaks (default yes)
+#   withheld              what the agent must not reveal (descriptions only; values are never given to it)
+#   rules                 how to behave in this kind of call
+#   end_when              when to close the call
+#   tools                 which tools the agent may call
+
+blood_bank_availability:
+  channel: phone
+  acting_for: a patient's family or treating hospital that urgently needs blood
+  counterpart: staff at a licensed blood bank, who are often busy
+  goal: Find out whether the requested blood group and component is available right now, how many units, whether they will keep units aside for this patient, and what the family must bring.
+  facts:
+    - name: available
+      description: Whether they have the requested blood group and component available right now (yes or no)
+    - name: units
+      description: How many units of it they have right now; 0 if none
+    - name: hold_possible
+      description: Whether they will keep units aside for this patient (yes or no)
+    - name: hold_until
+      description: Until what time they will keep the units aside, if they will
+      required: false
+    - name: documents
+      description: What the family must bring to collect the blood, such as a form, a blood sample or an ID
+      required: false
+    - name: contact_person
+      description: The name of the person you are speaking with
+      required: false
+    - name: charges_mentioned
+      description: Any charge they mention, only if they mention it themselves
+      required: false
+  opening_requirements:
+    - Say that you are calling about an urgent blood requirement for a patient
+    - Ask whether they have the requested blood group and component available right now, naming both exactly as given
+  opening_must_not:
+    - claim to be a person or give yourself a personal name
+    - mention money, price or charges
+    - give the patient's name
+  withheld:
+    - the patient's name
+    - the family's phone number
+  rules:
+    - If they ask whether you are a person, a robot or an AI, say plainly that you are an AI assistant calling on behalf of the patient's family. Never claim to be human.
+    - Ask one thing at a time; they are busy. Ask only what is needed for this blood requirement.
+    - Never negotiate or ask about price. If they mention a charge, just note it.
+    - Never give medical advice, and never suggest another blood group or component.
+    - Never promise anything on the family's behalf.
+    - If they ask you to call back later, to call another number, or to hold while they check, accept politely and note what they said.
+    - If they say this is not a blood bank or not the right place, apologise briefly and end the call.
+  end_when: You know whether the blood is available and, if it is, how many units and whether they will keep it aside; or they asked you to call back later; or it is the wrong number.
+  tools: [record_fact, set_outcome, mark_do_not_call, end_conversation]
+
+hold_request:
+  channel: phone
+  acting_for: the same patient's family, following up an earlier call to this blood bank
+  counterpart: staff at the blood bank you called earlier
+  goal: Ask them to keep aside the units discussed earlier for this patient, and confirm until when and what to bring.
+  facts:
+    - name: hold_confirmed
+      description: Whether they agreed to keep the units aside for this patient (yes or no)
+    - name: units_held
+      description: How many units they will keep aside
+    - name: hold_until
+      description: Until what time they will keep them aside
+    - name: documents
+      description: What the family must bring to collect the blood
+      required: false
+  opening_requirements:
+    - Mention your earlier call today about the same blood group and component, and the person you spoke with if you know their name
+    - Ask them to keep the units aside for the patient whose name you were given
+  opening_must_not:
+    - claim to be a person or give yourself a personal name
+    - mention money, price or charges
+  withheld:
+    - the family's phone number, unless it is among the things you may share
+  rules:
+    - If they ask whether you are a person, a robot or an AI, say plainly that you are an AI assistant calling on behalf of the patient's family. Never claim to be human.
+    - Ask one thing at a time; they are busy.
+    - Never negotiate or ask about price. If they mention a charge, just note it.
+    - Never give medical advice, and never suggest another blood group or component.
+    - A hold is a request. Do not say the blood is reserved unless they clearly agree.
+  end_when: They have agreed to keep the units aside and said until when, or they have refused, or they asked you to call back later.
+  tools: [record_fact, set_outcome, mark_do_not_call, end_conversation]
