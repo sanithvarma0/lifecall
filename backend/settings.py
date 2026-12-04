@@ -44,6 +44,9 @@ class VoiceSettings(BaseModel):
     # Noise filter on the other side's audio before Gemini hears it (LiveKit's Krisp-based
     # BVCTelephony, as in AgentHire and SevaMitra). Phone calls only.
     noise_cancellation: Literal["telephony", "none"] = "telephony"
+    # Gemini Live voices for simulated blood banks, by the persona's gender (voice/facility_worker.py).
+    simulated_voices: dict[Literal["male", "female"], str] = Field(default_factory=lambda: {"female": "Kore",
+                                                                                          "male": "Charon"})
     # How Gemini Live runs tools (voice/worker.py live_model).
     live_tool_behaviour: Literal["non_blocking", "blocking"] = "non_blocking"
 

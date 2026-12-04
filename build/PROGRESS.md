@@ -2,12 +2,12 @@
 
 _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `BUILD_PLAN.md`; the details behind each item are in `DECISIONS.md`. Item IDs (F1.2, S3.1, …) are for referring to rows in chat._
 
-**Last updated:** Fri 4 Dec 2026, night · **Latest commit:** `1430c51` (pushed; verifier not yet committed) · **Tests:** 252 passing; regression scenarios 7/7; `evals/live_probe.py` for Gemini Live without a phone
+**Last updated:** Fri 4 Dec 2026, night · **Latest commit:** `1430c51` (pushed; verifier not yet committed) · **Tests:** 258 passing; regression scenarios 7/7; `evals/live_probe.py` for Gemini Live without a phone
 
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
 ## Now
-- ▶️ **Next item:** S1.1, simulated blood banks (personas) — started Fri night
+- ▶️ **Next item:** S2.1, `batch.py` (parallel calls). S1 done Fri night: one simulated call end to end, verified
 - **Friday is done** apart from F2.6 (copied with the blocks that need it)
 - **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
 
@@ -15,7 +15,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | Day | Items | ✅ | 🟡 | ▶️ / ⬜ | ⏸️ | ❓ | ✂️ |
 |---|---|---|---|---|---|---|---|
 | Friday | 36 | 34 | 0 | 1 | 1 | 0 | 0 |
-| Saturday | 40 | 0 | 2 | 38 | 0 | 0 | 0 |
+| Saturday | 40 | 4 | 3 | 33 | 0 | 0 | 0 |
 | Sunday | 29 | 5 | 0 | 23 | 0 | 1 | 0 |
 | Loose ends | 7 | 3 | 0 | 2 | 0 | 2 | 0 |
 
@@ -98,15 +98,15 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 
 ## Saturday 5 Dec
 
-### S1 Simulated blood banks
+### S1 Simulated blood banks 🟡
 | # | Item | Status | Notes |
 |---|---|---|---|
-| S1.1 | `persona.py` with 6 behaviours | ⬜ | as_portal, none_today, one_unit_needs_form, switch_to_hindi, no_answer, + one more |
-| S1.2 | `voice/facility_worker.py`: Gemini Live persona as the "facility" | ⬜ | |
+| S1.1 | `persona.py` with 6 behaviours | ✅ | `backend/persona.py`; behaviours, names, documents and defaults are data in `voice/personas.yaml` |
+| S1.2 | `voice/facility_worker.py`: Gemini Live persona as the "facility" | ✅ | Running on the VM as `lifecall-facility` (health port 8082); voices Kore/Charon by persona gender; no tools, transcript not saved |
 | S1.3 | Hospital background noise in personas | ⬜ | On the cut list (#4) |
-| S1.4 | `calls.dispatch_facility()` | ⬜ | |
-| S1.5 | One simulated call end to end | ⬜ | |
-| S1.6 | Label simulated answers as simulated everywhere | ⬜ | Never cut |
+| S1.4 | `calls.dispatch_facility()` | ✅ | `backend/calls.py`; `no_answer` dispatches nothing. The caller now accepts an agent as the other side |
+| S1.5 | One simulated call end to end | ✅ | `1204-170259-3f7a` (as_portal, te): available, 3 units, hold 2 h, documents; all 5 verified; median 0.52 s. `scripts/simulate_call.py` |
+| S1.6 | Label simulated answers as simulated everywhere | 🟡 | Call logs carry `simulated` and `behaviour`; console labels come with S5 |
 
 ### S2 Parallel calls
 | # | Item | Status | Notes |

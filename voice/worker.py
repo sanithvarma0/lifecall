@@ -327,6 +327,11 @@ def live_voice(settings: Settings, language: Language) -> str:
     return option.name if option.provider == "google" and option.name else settings.voice.live_fallback[option.gender]
 
 
+# The other side of a call: a phone (SIP), or a simulated blood bank, which is an agent
+# (LiveKit leaves agents out by default, in both the participant wait and the audio input).
+OTHER_SIDE_KINDS = [rtc.ParticipantKind.PARTICIPANT_KIND_SIP, rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD,
+                    rtc.ParticipantKind.PARTICIPANT_KIND_AGENT]
+
 LIVE_LANGUAGES = {Language.TELUGU: "te-IN", Language.HINDI: "hi-IN", Language.ENGLISH: "en-IN"}
 
 
@@ -370,7 +375,8 @@ async def entrypoint(ctx: JobContext) -> None:
 
     await ctx.connect()
     try:
-        participant = await asyncio.wait_for(ctx.wait_for_participant(), timeout=timings.join_wait_s)
+        participant = await asyncio.wait_for(ctx.wait_for_participant(kind=OTHER_SIDE_KINDS),
+                                             timeout=timings.join_wait_s)
     except (asyncio.TimeoutError, RuntimeError):
         call_log.event("nobody_joined")
         state.end("no answer")
@@ -554,15 +560,16 @@ async def entrypoint(ctx: JobContext) -> None:
     log.info("Noise cancellation: %s", filter_name)
     await session.start(agent=agent, room=ctx.room, room_options=room_io.RoomOptions(
         audio_input=room_io.AudioInputOptions(noise_cancellation=filter_),
-        participant_identity=participant.identity))
-    heard = False
-    if on_phone:
-        try:
-            await asyncio.wait_for(heard_hello.wait(), timeout=timings.hello_wait_s)
-            call_log.event("heard_hello")
-            heard = True
-        except TimeoutError:
-            call_log.event("no_hello")
+        participant_kinds=OTHER_SIDE_KINDS, participant_identity=participant.identity))
+    # A phone is answered with a hello, and a simulated blood bank picks up the same way
+    # (voice/facility_worker.py), so both get the same one-opening handling.
+    try:
+        await asyncio.wait_for(heard_hello.wait(), timeout=timings.hello_wait_s)
+        call_log.event("heard_hello")
+        heard = True
+    except TimeoutError:
+        call_log.event("no_hello")
+        heard = False
     asyncio.create_task(enforce_time_cap())
     # One trigger for the opening, as voice platforms do it ("wait for user": Vapi's
     # assistant-waits-for-user, Retell's user-first start). If they said hello, Gemini Live

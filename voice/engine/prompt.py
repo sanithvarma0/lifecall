@@ -107,7 +107,9 @@ CUES = {
     "after_goodbye": "You have already said goodbye. Say nothing more.",
     "goodbye_now": "Now thank them and say goodbye in one short sentence, in the language you are speaking "
                    "with them. Say nothing else.",
-    "settled": "This outcome ends the call. If you have not said goodbye yet, thank them and say goodbye now in "
+    # Simulated blood banks (voice/facility_worker.py).
+    "picked_up": "Your phone just rang and you picked it up. Answer it now, as your instructions say.",
+    "settled":"This outcome ends the call. If you have not said goodbye yet, thank them and say goodbye now in "
                "one short sentence, in the language you are speaking with them; if you have, say nothing more.",
 }
 

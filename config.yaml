@@ -57,6 +57,8 @@ voice:
   # Phone calls only: simulated blood banks join without a phone, keep their deliberate
   # background noise, and use none of the Krisp minutes (100 a month on the free plan).
   noise_cancellation: telephony
+  # Simulated blood banks speak in a different voice from the caller's (Sulafat), by gender.
+  simulated_voices: {female: "Kore", male: "Charon"}
   # How Gemini Live runs tools. non_blocking: it speaks while a tool runs and then answers the
   # tool's result too (the cause of duplicate questions on 4 Dec). blocking: it waits for the
   # result and speaks once. Chosen by evals/live_probe.py and a call (call_me.py --tools).
@@ -90,6 +92,12 @@ turn_taking:
 demo:
   script: true
   behaviours: [as_portal, none_today, one_unit_needs_form, switch_to_hindi, no_answer]
+
+# LiveKit worker health-check ports. Both workers run on the same VM, so they need different
+# ports; the caller keeps LiveKit's default.
+workers:
+  caller_health_port: 8081
+  facility_health_port: 8082
 
 # The post-call verifier (backend/verifier.py). It runs after the call, so it can think longer
 # than the live conversation; the code checks, not the model, decide what is confirmed.
