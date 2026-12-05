@@ -7,7 +7,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
 ## Now
-- ▶️ **Next item:** U4.2 + U7 README, U6.1 shot list, U5 rehearsals. U2 smoke tests passed on the public URL (6 Dec, ~02:30 IST). Public requests are simulated only (3 simulated blood banks, 0 real; r_1205-203712-ea95 asked the API for a real call and got none); the SMS is a console preview, not sent (r_1205-204317-2830: hold confirmed, SMS tagged "preview only, not sent")
+- ▶️ **Next item:** U6.1 shot list, U5 rehearsals (README done: U4.2, U7.1, U7.2), U6.1 shot list, U5 rehearsals. U2 smoke tests passed on the public URL (6 Dec, ~02:30 IST). Public requests are simulated only (3 simulated blood banks, 0 real; r_1205-203712-ea95 asked the API for a real call and got none); the SMS is a console preview, not sent (r_1205-204317-2830: hold confirmed, SMS tagged "preview only, not sent")
 - **Friday is done** apart from F2.6 (copied with the blocks that need it)
 - **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
 
@@ -167,7 +167,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 ### S8 Evals
 | # | Item | Status | Notes |
 |---|---|---|---|
-| S8.1 | Scenarios: 6 behaviours × te/hi/en | 🟡 | `evals/regression.py`: 11 scenarios (8 availability, 1 hold offered, 2 hold calls), Gemini-judged checks; hold scenarios use the live worker's own `call_record` |
+| S8.1 | Scenarios: 6 behaviours × te/hi/en | 🟡 | 6 Dec: 14 scenarios, 13/14 on a full run (`bad_line` flaky: passed 2 re-runs). Earlier: `evals/regression.py`: 11 scenarios (8 availability, 1 hold offered, 2 hold calls), Gemini-judged checks; hold scenarios use the live worker's own `call_record` |
 | S8.2 | Checks: no price talk, never claims to be human, says AI when asked, facts verified | ⬜ | |
 | S8.3 | Fix failures | ⬜ | |
 
@@ -208,7 +208,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | # | Item | Status | Notes |
 |---|---|---|---|
 | U4.1 | Safeguards screen in the console | ✅ | "Safeguards" button in the top bar opens it: test mode, who may be called, AI disclosure (with a real line from a simulated call), grounded answers, holds, consent and privacy, data retention, and the latest audit-log decisions. Numbers come live from `GET /api/safeguards` (config, allow-list of 157, Firestore TTL days), not written into the page; the audit list shows no phone numbers. Call-log files on the VM now expire after 7 days (`deploy/lifecall-tmpfiles.conf`). Checked on the public URL, 6 Dec ~03:00 IST |
-| U4.2 | README section: consent, AI disclosure, test mode, dial allow-list, holds, data retention | ⬜ | |
+| U4.2 | README section: consent, AI disclosure, test mode, dial allow-list, holds, data retention | ✅ | README "Safeguards", matching the console screen |
 
 ### U5 Rehearse + freeze → M6
 | # | Item | Status | Notes |
@@ -226,8 +226,8 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 ### U7 README + LinkedIn
 | # | Item | Status | Notes |
 |---|---|---|---|
-| U7.1 | README: problem, architecture, Gemini usage, data sources, how to run | ⬜ | |
-| U7.2 | README: reused / simulated / real parts, safeguards, unit economics, latency, roadmap | ⬜ | |
+| U7.1 | README: problem, architecture, Gemini usage, data sources, how to run | ✅ | Mermaid architecture diagram; "What changed from the submission" (VM not Cloud Run, ADK in-process not Agent Engine, no Pub/Sub or BigQuery) |
+| U7.2 | README: reused / simulated / real parts, safeguards, unit economics, latency, roadmap | ✅ | Reuse table completed (every module that names AgentHire/SevaMitra). Unit economics: an estimate, about $0.90–1.10 per search (6 real calls + hold + SMS) from official prices read on 6 Dec and call sizes measured on the VM (median 48 s); usage logging (S7.1) still not built. Evals section: full regression 13/14, the miss (`bad_line`) passed on 2 re-runs |
 | U7.3 | LinkedIn post | ⬜ | |
 
 ### U8 Submit → M7

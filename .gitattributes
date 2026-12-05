@@ -1,0 +1,4 @@
+# Files that run or are read on the Linux VM keep LF line endings, even on a Windows checkout
+# (core.autocrlf=true): a CRLF tmpfiles.d rule or shell script breaks there.
+deploy/** text eol=lf
+*.sh text eol=lf
