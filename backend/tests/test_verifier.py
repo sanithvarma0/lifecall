@@ -42,6 +42,8 @@ def test_number_words_inside_real_sentences() -> None:
     assert {20, 21} <= numbers_in("twenty one units")
     assert {20, 21} <= numbers_in("ఇరవై ఒకటి")
     assert numbers_in("we have ४ units") == {4}            # Devanagari digit
+    assert numbers_in("अभी O positive PRBC अवेलेबल नहीं है, ज़ीरो यूनिट्स हैं अभी।") == {0}  # smoke run, 6 Dec
+    assert numbers_in("జీరో యూనిట్స్ ఉన్నాయి") == {0}
 
 
 def test_words_that_only_look_like_numbers_do_not_count() -> None:

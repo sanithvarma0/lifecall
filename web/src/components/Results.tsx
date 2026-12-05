@@ -87,7 +87,8 @@ function HoldForm({ requestId, call, onClose }: { requestId: string; call: CallV
       <label><input type="checkbox" checked={withoutHold} onChange={(e) => setWithoutHold(e.target.checked)} />
         Send the details without a hold call</label>
       <p className="fine">Test mode: the hold call goes the same way as the earlier call
-        ({call.simulated ? "a simulated blood bank" : "the builder's phone"}); the SMS goes to the builder's phone.</p>
+        ({call.simulated ? "a simulated blood bank" : "the builder's phone"}); the SMS to the family is shown
+        here as a preview, not sent.</p>
       {error && <p className="err">{error}</p>}
       <div className="row">
         <button className="go" onClick={approve} disabled={busy || (!!name.trim() && !consent)}>

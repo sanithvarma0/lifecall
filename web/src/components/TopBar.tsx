@@ -50,7 +50,7 @@ export function TopBar({ view, active }: { view: View; active: boolean }) {
       </div>
 
       <button className={`mode ${mode?.test_mode === false ? "live" : ""}`} onClick={() => setAsking((a) => !a)}
-              title="Test mode: every call rings the builder's phone or a simulated blood bank">
+              title="Test mode: no real blood bank is called; answers come from simulated blood banks (or the builder's own phone in the builder's tests)">
         {mode?.test_mode === false ? <ShieldAlert size={16} /> : <FlaskConical size={16} />}
         {mode == null ? "Mode unknown" : mode.test_mode ? "TEST MODE ON" : "TEST MODE OFF · nothing is dialled"}
       </button>

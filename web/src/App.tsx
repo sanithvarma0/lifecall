@@ -77,7 +77,7 @@ export default function App() {
             <div className="empty">
               <p>When a request is confirmed, LifeCall finds licensed blood centres within {RADIUS_KM} km, ranks them,
                  and calls several at once. Each answer appears here with the blood bank's own words.</p>
-              <p className="fine">Test mode: calls ring the builder's phone or a simulated blood bank, never a real one.</p>
+              <p className="fine">Test mode: the blood banks you see answer as simulated blood banks (Gemini voices), never as real ones. No real centre is called.</p>
             </div>
           )}
         </aside>

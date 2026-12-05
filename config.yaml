@@ -11,11 +11,13 @@ calls:
 
 batch:
   size: 6
-  # Builder's decision (5 Dec): development runs 1 real call (the builder's phone) and 1
-  # simulated blood bank at the same time; the demo uses real calls only (1, then 2 once a
-  # second test phone is set up). scripts/run_batch.py --real / --simulated override these.
-  real_calls: 1
-  simulated_calls: 1
+  # Builder's decision (6 Dec): the console is public, so a request made through the API
+  # rings no phone. real_calls is also the most a request body may ask for, so 0 here means
+  # no one can make the API dial. Simulated blood banks only, 3 at once (S2.6: 3 ran with
+  # normal latency). Real test calls to the builder's phone: on the VM,
+  # scripts/run_request.py --real 1 (it runs in-process, not through the API).
+  real_calls: 0
+  simulated_calls: 3
   stop_after_confirmed: 2
   wait_timeout_s: 360
   radius_steps_km: [5, 10, 20]
@@ -130,9 +132,11 @@ labels:
 
 # The SMS to the requester (backend/messages.py, through can_message). In test mode it goes to
 # DEMO_ROUTE_PHONE only. sms_enabled: false shows the SMS in the console without sending it.
-# Switched on 5 Dec after the builder agreed to the first test SMS.
+# Switched on 5 Dec for the first test SMS; off again 6 Dec (builder: "preview only") because
+# the console is public and a visitor's hold approval would text the builder's phone.
+# For a real test SMS, set true on the VM and restart lifecall-api.
 messages:
-  sms_enabled: true
+  sms_enabled: false
   max_per_request: 2
   address_max_chars: 120
 

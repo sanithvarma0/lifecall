@@ -11,6 +11,9 @@
 # Known ambiguity: Hindi "दो" is also "give" ("रख दो"), so a quote with it reads as 2.
 
 numbers:
+  0:  # "zero units" (smoke run, 6 Dec: "जीरो यूनिट्स हैं" was not read as a number)
+    whole: [zero, jiro, sunna, shunya, जीरो, शून्य]
+    prefix: [జీరో, సున్నా]
   1:
     whole: [one, ek, okati, oka, okka, okkati, एक, वन, వన్]
     prefix: [ఒకటి, ఒక్క, ఒక]

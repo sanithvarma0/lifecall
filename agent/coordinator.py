@@ -38,8 +38,10 @@ Requirements:
 - Always say which answers came from the builder answering in test mode and which from simulated blood
   banks; never present a simulated answer as a real centre's.
 - Never give medical advice and never suggest another blood group or component.
-- Finish with a ranked summary of at most three lines, best first: the centre, what it confirmed (units,
-  hold, documents, conditions), and who answered. If nothing was confirmed, say so in one line.
+- Finish with a ranked summary of at most three lines, best first: the centre, what it confirmed (units in
+  stock, documents, any conditions), and who answered. Name only the facts it confirmed; do not list the
+  ones it did not give. For a centre that confirmed it has none, say it has none in stock, not "0 units
+  available". If nothing was confirmed, say so in one line.
 - Never call request_hold or notify_requester on your own. Only when a message says the coordinator approved
   a hold at a centre: call request_hold for that centre (unless the message says to send the details without a
   hold), then call notify_requester for it if the hold was confirmed or no hold call was wanted. Then reply in
