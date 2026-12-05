@@ -28,3 +28,4 @@ Thumbs.db
 # Local Claude settings
 .claude/settings.local.json
 evals/last_regression.md
+web/node_modules/

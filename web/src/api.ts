@@ -1,0 +1,101 @@
+// Types and calls for the LifeCall API (build/LLD.md section 10). The dev server proxies /api
+// to the API (tunnelled from the VM); in production Caddy serves both on one origin.
+
+export type Lang = "te" | "hi" | "en";
+
+export interface Intake {
+  group: string | null;
+  component: string | null;
+  units: number | null;
+  area_text: string | null;
+  urgency: "now" | "today";
+  language: Lang;
+  transcript: string;
+  missing: string[];
+  lat: number | null;
+  lng: number | null;
+  place_name: string | null;
+}
+
+export interface Confirmed {
+  group: string;
+  component: string;
+  units: number;
+  area_text: string;
+  lat: number;
+  lng: number;
+  urgency: "now" | "today";
+  language: Lang;
+  transcript: string;
+}
+
+export interface LcEvent {
+  request_id: string;
+  seq: number;
+  type: string;
+  payload: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  call_id: string | null;
+  at: string;
+}
+
+export interface Pin {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  type: string | null;
+  district: string | null;
+  latest: { outcome: string; simulated: boolean; summary: string } | null;
+}
+
+export interface Snapshot {
+  request: {
+    id: string;
+    status: string;
+    need: { group: string; component: string; units: number };
+    area_text: string;
+    lat: number;
+    lng: number;
+    start_language: Lang;
+    transcript?: string;
+  };
+  calls: unknown[];
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init);
+  if (!res.ok) {
+    let detail = `${res.status}`;
+    try {
+      const body = await res.json();
+      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {
+      /* keep the status code */
+    }
+    throw new Error(detail);
+  }
+  return (await res.json()) as T;
+}
+
+const json = (body: unknown): RequestInit => ({
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const api = {
+  parseText: (text: string) => call<Intake>("/api/requests/parse", json({ text })),
+  parseAudio: (audio: Blob) => {
+    const form = new FormData();
+    form.append("audio", audio, "request.webm");
+    return call<Intake>("/api/requests/parse", { method: "POST", body: form });
+  },
+  create: (body: Confirmed) => call<{ request_id: string }>("/api/requests", json(body)),
+  snapshot: (id: string) => call<Snapshot>(`/api/requests/${encodeURIComponent(id)}`),
+  facilities: (group?: string, component?: string) =>
+    call<{ facilities: Pin[] }>(
+      `/api/facilities${group && component ? `?group=${encodeURIComponent(group)}&component=${component}` : ""}`,
+    ),
+  mode: () => call<{ test_mode: boolean; switch_locked: boolean }>("/api/mode"),
+  setMode: (test_mode: boolean, pin: string) => call<{ test_mode: boolean }>("/api/mode", json({ test_mode, pin })),
+};

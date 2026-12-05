@@ -88,7 +88,8 @@ async def _set(state: BatchState, call: dict[str, Any], status: str, **fields: A
     call["status"] = status
     call.update(fields)
     await asyncio.to_thread(store.update_call, call["id"], {"status": status, **fields})
-    state.on_event("call.status", {"call_id": call["id"], "facility": call["facility_name"], "status": status,
+    state.on_event("call.status", {"call_id": call["id"], "facility_id": call["facility_id"],
+                                   "facility": call["facility_name"], "status": status,
                                    **{k: v for k, v in fields.items() if k != "outcome"}})
 
 
@@ -111,7 +112,8 @@ async def run_call(state: BatchState, facility: dict[str, Any], mode: str, *, be
             "group": state.need["group"], "component": state.need["component"], "status": "queued"}
     state.calls.append(call)
     await asyncio.to_thread(store.create_call, dict(call), call_id)
-    state.on_event("call.queued", {"call_id": call_id, "facility": facility["name"], "mode": mode,
+    state.on_event("call.queued", {"call_id": call_id, "facility_id": facility["id"], "facility": facility["name"],
+                                   "mode": mode,
                                    "answered_by": decision.answered_by, "behaviour": behaviour})
     meta = {"call_id": call_id, "request_id": state.request_id, "kind": "blood_bank_availability",
             "language": state.language, "facility": {"name": facility["name"], "area": facility.get("district", "")},

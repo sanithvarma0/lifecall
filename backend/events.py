@@ -19,6 +19,7 @@ import asyncio
 import itertools
 import threading
 from collections.abc import AsyncIterator
+from datetime import datetime, timezone
 from typing import Any, Protocol
 
 from fastapi import APIRouter, Header, HTTPException, Request
@@ -42,6 +43,7 @@ class Event(BaseModel):
     type: str
     payload: dict[str, Any] = Field(default_factory=dict)
     call_id: str | None = None
+    at: str = ""  # when it was published (UTC, ISO 8601)
 
 
 class EventStore(Protocol):
@@ -79,7 +81,7 @@ class MemoryEvents:
 
 def _event(request_id: str, data: dict[str, Any]) -> Event:
     return Event(request_id=request_id, seq=data["seq"], type=data["type"], payload=data.get("payload") or {},
-                 call_id=data.get("call_id"))
+                 call_id=data.get("call_id"), at=data.get("at") or "")
 
 
 class EventBus:
@@ -103,7 +105,8 @@ class EventBus:
                 self._seq[request_id] = self._events.last_seq(request_id)
             self._seq[request_id] += 1
             seq = self._seq[request_id]
-            data = {"type": type, "payload": payload or {}, "call_id": call_id}
+            data = {"type": type, "payload": payload or {}, "call_id": call_id,
+                    "at": datetime.now(timezone.utc).isoformat()}
             self._events.add(request_id, seq, data)
             event = _event(request_id, {**data, "seq": seq})
             targets = [(loop, queue) for rid, loop, queue in self._subscribers.values() if rid == request_id]
