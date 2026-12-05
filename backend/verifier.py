@@ -37,7 +37,7 @@ Report what the OTHER side actually said:
 - outcome: the one outcome that fits what they said, by the meanings given.
 - facts: each fact they stated. For each, give:
   - value: "yes" or "no" for yes/no facts; digits for numbers (for example "2"); for times, the
-    time as they gave it (for example "4 pm" or "16:00"); otherwise a short plain value.
+    time as they gave it (for example "4 pm", "16:00" or "2 hours"); otherwise a short plain value in English (the quote keeps their own words).
   - quote: their exact words that state it, copied from one "other" line, in the script written
     there. Never quote or paraphrase the agent's lines.
   - line_no: the number of that line.
@@ -209,9 +209,10 @@ def request_text(kind: Kind, log: dict[str, Any], lines: list[dict[str, Any]]) -
             f"Transcript:\n{numbered(lines) or '(nobody spoke)'}")
 
 
-def verify_call(log: dict[str, Any], gemini: Gemini | None = None,
-                settings: Settings | None = None) -> CallOutcome:
-    """Verify one call log (the worker's data/calls/<call_id>.json)."""
+def verify_call(log: dict[str, Any], gemini: Gemini | None = None, settings: Settings | None = None, *,
+                model: str | None = None, thinking_level: str | None = None) -> CallOutcome:
+    """Verify one call log (the worker's data/calls/<call_id>.json). The model and thinking come
+    from config.yaml `verifier` unless given (evals/verifier_speed.py compares them)."""
     settings = settings or get_settings()
     meta = log.get("meta", {})
     kind = get_kind(meta.get("kind", "blood_bank_availability"))
@@ -221,8 +222,10 @@ def verify_call(log: dict[str, Any], gemini: Gemini | None = None,
         proposed: dict[str, Any] = {"outcome": Outcome.NO_ANSWER.value, "facts": [], "language": call_language}
     else:
         gemini = gemini or Gemini(settings)
-        level = (settings.raw.get("verifier") or {}).get("thinking_level", "MEDIUM")
-        proposed = gemini.json(model=settings.models.writer, system=INSTRUCTIONS,
+        cfg = settings.raw.get("verifier") or {}
+        level = thinking_level or cfg.get("thinking_level", "MEDIUM")
+        model = model or {"lite": settings.models.lite}.get(cfg.get("model", ""), settings.models.writer)
+        proposed = gemini.json(model=model, system=INSTRUCTIONS,
                                user=request_text(kind, log, lines), schema=schema(kind), thinking_level=level)
     return ground(kind, proposed, lines, log.get("call_id", meta.get("call_id", "")), call_language)
 

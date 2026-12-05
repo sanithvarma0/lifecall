@@ -132,10 +132,13 @@ workers:
 orchestrator:
   thinking_level: LOW
 
-# The post-call verifier (backend/verifier.py). It runs after the call, so it can think longer
-# than the live conversation; the code checks, not the model, decide what is confirmed.
+# The post-call verifier (backend/verifier.py). The code checks, not the model, decide what is
+# confirmed, so a faster set-up can at worst confirm fewer facts.
+# Measured 5 Dec (evals/verifier_speed.py, 8 calls): Flash LOW median 4.0 s, slowest 5.3 s, same
+# outcome 8/8; Flash MEDIUM median 21.4 s, slowest 66 s; Flash-Lite slower and less accurate.
 verifier:
-  thinking_level: MEDIUM
+  model: writer           # writer (Gemini 3.8 Flash) or lite
+  thinking_level: LOW
 
 # Prices for the cost-per-search panel (fill in from the Day-1 price check; INR).
 prices:

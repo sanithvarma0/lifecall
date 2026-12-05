@@ -37,7 +37,7 @@ blood_bank_availability:
       description: Whether they will keep units aside for this patient (yes or no)
       check: yes_no
     - name: hold_until
-      description: Until what time they will keep the units aside, if they will
+      description: Until when they will keep the units aside, if they will, as a time or as how long (for example 2 hours)
       check: time
       required: false
     - name: documents

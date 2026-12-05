@@ -7,7 +7,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
 ## Now
-- ▶️ **Next item:** S5, the console. S4 done (API + SSE live on the VM); the agent's summary is now code-checked
+- ▶️ **Next item:** S6, hold call + SMS. Latency done first (builder): first confirmation 3:26 → 1:44
 - **Friday is done** apart from F2.6 (copied with the blocks that need it)
 - **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
 
@@ -15,7 +15,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | Day | Items | ✅ | 🟡 | ▶️ / ⬜ | ⏸️ | ❓ | ✂️ |
 |---|---|---|---|---|---|---|---|
 | Friday | 36 | 34 | 0 | 1 | 1 | 0 | 0 |
-| Saturday | 40 | 17 | 4 | 19 | 0 | 0 | 0 |
+| Saturday | 40 | 23 | 5 | 12 | 0 | 0 | 0 |
 | Sunday | 29 | 5 | 1 | 22 | 0 | 1 | 0 |
 | Loose ends | 7 | 3 | 0 | 2 | 0 | 2 | 0 |
 
@@ -25,7 +25,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | M1 | Text conversation + live data | ✅ | — |
 | M2 | One verified real call | ✅ | — (verified on all 7 real calls) |
 | M3 | Parallel calls, agent-driven (dev: 1 real + 1 simulated; demo: 1 real, then 2) | ✅ | Agent-driven batch verified (r_1205-084208-a572, 2 simulated); real + simulated batch verified in S2 |
-| M4 | Console | ⬜ | S4–S5 |
+| M4 | Console | ✅ | Live run r_1205-091708-4878 watched end to end in the browser (Listen live not built) |
 | M5 | Hold + SMS | ⬜ | S6 |
 | M6 | Deployed | 🟡 | Started early (U1.1–U1.5); U1.6–U1.11, U2, U5 |
 | M7 | Submitted | ⬜ | U6–U8. Deadline Sun 6 Dec, 20:00 |
@@ -137,13 +137,13 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 ### S5 Console → M4
 | # | Item | Status | Notes |
 |---|---|---|---|
-| S5.1 | Request screen: record, chips, read-back, language, confirm | ⬜ | |
-| S5.2 | Call tiles: status, transcript, labels | ⬜ | |
+| S5.1 | Request screen: record, chips, read-back, language, confirm | ✅ | Voice (webm to Gemini) or text; missing fields highlighted; nothing called before Confirm |
+| S5.2 | Call tiles: status, transcript, labels | ✅ | Live transcript and facts from the workers; "Answered by builder (test mode)" / "Simulated blood bank · behaviour" |
 | S5.3 | Listen live | ⬜ | On the cut list (#3) |
-| S5.4 | Results: facts with quotes, "not confirmed", grey portal hint | ⬜ | |
-| S5.5 | Leaflet map | ⬜ | |
-| S5.6 | KPIs | ⬜ | |
-| S5.7 | TEST MODE ON banner and PIN-locked switch | ⬜ | Needs L2 |
+| S5.4 | Results: facts with quotes, "not confirmed", grey portal hint | ✅ | Summary panel says whether the agent wrote it or code rebuilt it |
+| S5.5 | Leaflet map | ✅ | Ring, ranked numbers, amber while called, green/red verified, dashed = simulated |
+| S5.6 | KPIs | ✅ | Calls live, confirmed, time to first confirmation |
+| S5.7 | TEST MODE ON banner and PIN-locked switch | ✅ | Banner always visible; switch stays locked until TEST_MODE_PIN is set (L2) |
 
 ### S6 Hold + SMS → M5
 | # | Item | Status | Notes |
@@ -161,7 +161,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | S7.1 | Usage events: call minutes, Gemini tokens, Live audio minutes, SMS | ⬜ | |
 | S7.2 | Prices in `config.yaml` | ⬜ | All `null` today |
 | S7.3 | Cost-per-search panel | ⬜ | On the cut list (#5): keep a README table instead |
-| S7.4 | Per-call latency (median, p90) in the console | ⬜ | The worker already logs it per turn |
+| S7.4 | Per-call latency (median, p90) in the console | 🟡 | Pipeline latency cut first (5 Dec): verifier 53 s → 4–9 s, calls dialling at 12.5 s, first confirmation 1:44. Per-turn latency panel still to show |
 
 ### S8 Evals
 | # | Item | Status | Notes |
