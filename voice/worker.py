@@ -112,6 +112,7 @@ class CallEnding:
         self.agent_started_at: float | None = None
         self.last_agent_line = ""
         self.last_agent_line_at: float | None = None
+        self.question_since: float | None = None  # when an unanswered question of the agent's began
         self.settled = False
         self.on_accepted: Any = None
         self.on_settled_hook: Any = None
@@ -130,6 +131,17 @@ class CallEnding:
 
     def agent_said(self, text: str) -> None:
         self.last_agent_line, self.last_agent_line_at = text, time.monotonic()
+        if last_question(text) and self.question_since is None:
+            self.question_since = self.last_agent_line_at
+
+    def person_spoke(self) -> None:
+        self.question_since = None  # whatever they said, the agent's question had its turn
+
+    def question_unanswered(self, wait_s: float) -> bool:
+        """Whether the agent asked something they have not had a chance to answer (call f76b,
+        5 Dec: it asked "how many units?" and hung up 2.6 s later). After wait_s of silence
+        the question no longer holds the call open."""
+        return self.question_since is not None and time.monotonic() - self.question_since < wait_s
 
     def closing_line_given(self) -> bool:
         """Whether the agent's reply to their latest words is in, and is not a question: the
@@ -185,6 +197,14 @@ class LiveCallAgent(Agent):
         self.end_reason: str | None = None  # set once end_conversation is accepted
 
     async def _tool(self, name: str, arguments: dict[str, Any]) -> str:
+        if name == "end_conversation" and self.ending.question_unanswered(self.timings.unanswered_wait_s):
+            # A call must not end on a question nobody could answer (call f76b, 5 Dec).
+            result = ("Refused: you just asked them something and they have not answered yet. "
+                      "Wait for their answer, then end the call.")
+            self.call_log.data["tools"].append({"t": self.call_log.t(), "name": name, "arguments": arguments,
+                                                "result": result})
+            log.info("tool %s %s -> %s", name, arguments, result)
+            return result
         result = call_tool(self.state, name, arguments)
         # A fact may be recorded a moment before their words are transcribed: keep checking.
         waited = 0.0
@@ -467,7 +487,8 @@ async def entrypoint(ctx: JobContext) -> None:
                 call_log.event("settled_close_cancelled")
                 return
             if (not ending.closing_line_given() or session.agent_state == "speaking"
-                    or session.user_state == "speaking"):
+                    or session.user_state == "speaking"
+                    or ending.question_unanswered(timings.unanswered_wait_s)):
                 quiet_since = None
             elif quiet_since is None:
                 quiet_since = time.monotonic()
@@ -545,6 +566,7 @@ async def entrypoint(ctx: JobContext) -> None:
         if getattr(ev, "new_state", None) == "speaking":
             heard_hello.set()
             opening.person_spoke()
+            ending.person_spoke()
         if getattr(ev, "old_state", None) == "speaking":
             timing["stopped"] = time.perf_counter()
             ending.person_stopped_at = time.monotonic()

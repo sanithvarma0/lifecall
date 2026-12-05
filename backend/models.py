@@ -57,9 +57,10 @@ AVAILABILITY_OUTCOME_MEANINGS = {
     # Hindi test call (4 Dec): "yes, it is there" and then "the count is confidential" was set
     # as not available. Refusing a detail does not undo what they already said.
     Outcome.AVAILABLE: ("they have the requested blood group and component available right now, even if "
-                        "they would not say how many units or share other details"),
+                        "they would not say how many units or share other details, or set a condition"),
+    # Call f76b (5 Dec): "we give only to our own patients" was set as not available.
     Outcome.NOT_AVAILABLE: ("they said they do not have the requested blood group and component available "
-                            "right now (not when they only refused to share details)"),
+                            "right now (not when they only refused to share details or set a condition)"),
     Outcome.CALL_BACK_LATER: _CALL_BACK,
     Outcome.WRONG_NUMBER: _WRONG_NUMBER,
     Outcome.DECLINED: _DECLINED,

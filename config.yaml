@@ -7,18 +7,37 @@ calls:
   retry_after_s: 120
   agent_join_timeout_s: 10
   room_margin_s: 60     # a call's room is kept time_cap_s + this; agents do not count as people in a room
+  max_per_request: 8    # calls one request may place, retries included (can_dial)
 
 batch:
   size: 6
+  # Builder's decision (5 Dec): development runs 1 real call (the builder's phone) and 1
+  # simulated blood bank at the same time; the demo uses real calls only (1, then 2 once a
+  # second test phone is set up). scripts/run_batch.py --real / --simulated override these.
+  real_calls: 1
+  simulated_calls: 1
   stop_after_confirmed: 2
   wait_timeout_s: 360
   radius_steps_km: [5, 10, 20]
   widening: false
 
 ranking:
+  # score = confirm_weight * (our own confirmation, fresher than fresh_confirm_min)
+  #       + hint weight * (e-RaktKosh says available)    fresh_hint_weight if < hint_fresh_h, stale_hint_weight if < hint_stale_h
+  #       + blood_bank_weight * (type is Blood Bank)      a storage unit may not hold every component
+  #       - distance_weight * km                          (build/LLD.md section 7)
   fresh_confirm_min: 150
   hint_fresh_h: 6
   hint_stale_h: 24
+  confirm_weight: 3.0
+  fresh_hint_weight: 1.5
+  stale_hint_weight: 0.75
+  blood_bank_weight: 1.0
+  distance_weight: 0.3
+  # Left out: a facility that said "not available" for the same need within this many minutes.
+  recent_no_min: 30
+  # A stock row counts as this facility's if the names match this well (0-100; places.name_score).
+  hint_name_match: 80
 
 availability:
   ttl_min: 150
@@ -85,6 +104,7 @@ turn_taking:
     end_max_wait_s: 10.0         # and never wait longer than this
     goodbye_wait_s: 1.5          # after end_conversation, for a goodbye to begin before asking for one
     last_words_s: 1.0            # before closing the line, so the last words reach the phone
+    unanswered_wait_s: 8.0       # an agent question holds the call open this long for their answer
   unclear_turns_before_ending: 2
   dead_air_seconds: 3
   silence_seconds: 10
@@ -93,6 +113,14 @@ turn_taking:
 demo:
   script: true
   behaviours: [as_portal, none_today, one_unit_needs_form, switch_to_hindi, no_answer]
+
+# How the caller names the need on the phone (the request stores the codes).
+labels:
+  groups: {"A+": "A positive", "A-": "A negative", "B+": "B positive", "B-": "B negative",
+           "O+": "O positive", "O-": "O negative", "AB+": "AB positive", "AB-": "AB negative",
+           "Oh+": "Bombay O positive", "Oh-": "Bombay O negative"}
+  components: {PRBC: "packed red blood cells", whole_blood: "whole blood", platelets_sdp: "single donor platelets",
+               platelets_rdp: "random donor platelets", ffp: "fresh frozen plasma", cryo: "cryoprecipitate"}
 
 # LiveKit worker health-check ports. Both workers run on the same VM, so they need different
 # ports; the caller keeps LiveKit's default.

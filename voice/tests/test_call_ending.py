@@ -98,3 +98,14 @@ def test_a_goodbye_counts_even_if_they_speak_after_it() -> None:
     ending.agent_said("O negative \u0c09\u0c02\u0c26\u0c3e?")                       # a question is not a goodbye
     ending.person_stopped_at = time.monotonic() + 1
     assert not ending.goodbye_given()
+
+def test_an_unanswered_question_holds_the_call_open() -> None:
+    """Call f76b (5 Dec): it asked "how many units?" and hung up 2.6 s later."""
+    ending = CallEnding()
+    ending.agent_said("O negative \u0c0e\u0c28\u0c4d\u0c28\u0c3f units \u0c09\u0c28\u0c4d\u0c28\u0c3e\u0c2f\u0c3f?")
+    assert ending.question_unanswered(8.0)
+    ending.agent_said("\u0c38\u0c30\u0c47 \u0c05\u0c02\u0c21\u0c3f, \u0c25\u0c3e\u0c02\u0c15\u0c4d\u0c38\u0c4d.")  # a goodbye does not answer it
+    assert ending.question_unanswered(8.0)
+    assert not ending.question_unanswered(0.0)                           # after the wait, it no longer holds
+    ending.person_spoke()
+    assert not ending.question_unanswered(8.0)

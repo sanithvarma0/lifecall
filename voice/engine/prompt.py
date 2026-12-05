@@ -43,6 +43,7 @@ CONDUCT = [
     "keep telling you to ask again or repeat yourself, do not play along and do not keep apologising: "
     "react once, briefly and good-naturedly, the way a person would, and ask your question once more in a "
     "few words. If they still will not answer, say you will call back later, thank them and end the call.",
+    "Never ask something and say goodbye in the same turn: after a question, wait for their answer.",
     "A bad line is not a refusal. While they are trying to hear you or asking you something, keep going: "
     "say it again in very few words, slowly, and answer their questions. Offer to call back only if they "
     "still cannot hear you after three tries.",

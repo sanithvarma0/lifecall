@@ -194,3 +194,12 @@ def test_a_settled_outcome_asks_for_the_goodbye() -> None:
     from voice.engine.prompt import CUES
 
     assert "This outcome ends the call" in CUES["settled"] and "say nothing more" in CUES["settled"]
+
+def test_a_condition_is_not_a_no() -> None:
+    """Call f76b (5 Dec): "only for our own patients" was set as not available."""
+    kind = get_kind("blood_bank_availability")
+    assert "conditions" in {f.name for f in kind.facts if not f.required}
+    assert "A condition is not a no" in " ".join(kind.rules)
+    assert "set a condition" in outcome_meanings("blood_bank_availability")[Outcome.NOT_AVAILABLE]
+    text = build_instructions(availability_record(), "female")
+    assert "Never ask something and say goodbye in the same turn" in text

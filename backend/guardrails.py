@@ -1,0 +1,86 @@
+"""Who may be dialled (build/HLD.md section 6, LLD section 2). Ported from AgentHire's
+`can_dial`, with LifeCall's allow-list and per-request limits.
+
+Only the batch (`place_calls_batch`, and `request_hold` in S6) dials, and only through
+`can_dial`. It is a pure function so every rule is tested; the batch writes each decision,
+allowed or refused, to the audit log.
+
+This prototype never dials a real facility. A real call always rings one of the builder's
+own test phones (ALLOWED_NUMBERS, DEMO_ROUTE_PHONE first), and with test mode off nothing is
+dialled at all. Each real call running at the same time takes a different test phone, so two
+real calls ring two phones, never the same one twice.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Iterable, Literal
+
+from backend.jobs.refresh import normalise_phone
+from backend.settings import Settings
+
+Mode = Literal["real", "simulated"]
+RETRYABLE = {"no_answer", "busy"}  # call states that allow the single retry
+
+
+@dataclass(frozen=True)
+class DialDecision:
+    allowed: bool
+    reason: str = ""
+    dial_to: str = ""         # the test phone that will ring (real calls only)
+    answered_by: str = ""     # builder_test_mode | simulated
+
+    def audit_entry(self, facility_id: str, request_id: str, mode: Mode) -> dict[str, Any]:
+        masked = f"{self.dial_to[:-4]}****" if self.dial_to else ""
+        return {"action": "can_dial", "facility_id": facility_id, "request_id": request_id, "mode": mode,
+                "allowed": self.allowed, "reason": self.reason, "dial_to_masked": masked,
+                "answered_by": self.answered_by}
+
+
+def route_phones(settings: Settings) -> list[str]:
+    """The builder's own phones that a real call may ring, DEMO_ROUTE_PHONE first."""
+    phones: list[str] = []
+    for raw in [settings.demo_route_phone, *settings.allowed_numbers]:
+        number, _ = normalise_phone(raw or "")
+        if number and number not in phones:
+            phones.append(number)
+    allowed = {normalise_phone(n)[0] for n in settings.allowed_numbers}
+    return [p for p in phones if p in allowed]
+
+
+def can_dial(facility: dict[str, Any], mode: Mode, *, request_calls: Iterable[dict[str, Any]],
+             lines_in_use: Iterable[str], settings: Settings) -> DialDecision:
+    """Whether this facility may be called for this request now, and how. Checks, in order:
+
+    1. The facility is on the allow-list: an active e-RaktKosh blood centre, not do-not-call.
+    2. Test mode is on. This prototype never dials a real facility.
+    3. The request has not used up its calls.
+    4. At most one call per facility per request, plus one retry after no answer or busy.
+    5. A real call needs a free test phone (one not ringing on another call right now).
+    """
+    if facility.get("source") != "eraktkosh" or not facility.get("active"):
+        return DialDecision(False, "not on the allow-list: only active e-RaktKosh blood centres are called")
+    if facility.get("do_not_call"):
+        return DialDecision(False, "this facility asked not to be called again")
+    if not settings.test_mode:
+        return DialDecision(False, "test mode is off: this prototype never dials a real facility")
+
+    calls = list(request_calls)
+    limit = settings.calls.max_per_request
+    if len(calls) >= limit:
+        return DialDecision(False, f"this request has used all {limit} of its calls")
+    earlier = [c for c in calls if c.get("facility_id") == facility.get("id")]
+    if len(earlier) >= 2:
+        return DialDecision(False, "already called twice for this request")
+    if earlier and earlier[-1].get("status") not in RETRYABLE:
+        return DialDecision(False, "already called for this request (only a no-answer or busy call is retried)")
+
+    if mode == "simulated":
+        return DialDecision(True, "", "", "simulated")
+    in_use = set(lines_in_use)
+    free = [p for p in route_phones(settings) if p not in in_use]
+    if not free:
+        phones = len(route_phones(settings))
+        return DialDecision(False, f"no free test phone: {phones} configured, all in use"
+                            if phones else "no test phone: DEMO_ROUTE_PHONE must be one of ALLOWED_NUMBERS")
+    return DialDecision(True, "", free[0], "builder_test_mode")

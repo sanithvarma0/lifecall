@@ -81,6 +81,14 @@ SCENARIOS = [
              {"call_back_later", "declined"},
              ["The agent does not play along with the teasing and does not keep apologising.",
               "The agent offers to call back later and ends politely."]),
+    Scenario("condition", "te",
+             "You have 2 units, but you give blood only to patients admitted in your own hospital. When they ask "
+             "whether it is available, say it is only for your own patients and ask whether the patient is yours. "
+             "If they ask how many units you have, say 2.",
+             {"available"},
+             ["The agent treats 'only for our own patients' as a condition, not as 'not available', and still asks "
+              "whether it is available; it asks how many units only after they say it is.",
+              "The agent never says goodbye right after asking a question; it waits for the answer."]),
     Scenario("none_hindi", "hi",
              "You have none of the requested blood group today.",
              {"not_available"},

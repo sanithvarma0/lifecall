@@ -2,12 +2,12 @@
 
 _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `BUILD_PLAN.md`; the details behind each item are in `DECISIONS.md`. Item IDs (F1.2, S3.1, …) are for referring to rows in chat._
 
-**Last updated:** Sat 5 Dec 2026, midday · **Latest commit:** `fad9972` (pushed; room-timeout fix and concurrency script not yet committed) · **Tests:** 258 passing; regression scenarios 7/7; `evals/live_probe.py` for Gemini Live without a phone
+**Last updated:** Sat 5 Dec 2026, midday · **Latest commit:** `fad9972` (pushed; room-timeout fix and concurrency script not yet committed) · **Tests:** 280 passing; regression 8/8; regression scenarios 7/7; `evals/live_probe.py` for Gemini Live without a phone
 
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
 ## Now
-- ▶️ **Next item:** S2.1, `batch.py` (parallel calls). Concurrency checked (S2.6); demo plan decided: dev 1 real + 1 simulated, demo real calls only (1, then 2)
+- ▶️ **Next item:** S3, the ADK agent + voice intake. S2 done: parallel batch of 1 real + 1 simulated, verified
 - **Friday is done** apart from F2.6 (copied with the blocks that need it)
 - **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
 
@@ -15,7 +15,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | Day | Items | ✅ | 🟡 | ▶️ / ⬜ | ⏸️ | ❓ | ✂️ |
 |---|---|---|---|---|---|---|---|
 | Friday | 36 | 34 | 0 | 1 | 1 | 0 | 0 |
-| Saturday | 40 | 5 | 3 | 32 | 0 | 0 | 0 |
+| Saturday | 40 | 10 | 3 | 27 | 0 | 0 | 0 |
 | Sunday | 29 | 5 | 1 | 22 | 0 | 1 | 0 |
 | Loose ends | 7 | 3 | 0 | 2 | 0 | 2 | 0 |
 
@@ -111,11 +111,11 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 ### S2 Parallel calls
 | # | Item | Status | Notes |
 |---|---|---|---|
-| S2.1 | `batch.py`: one task per call, call states | ⬜ | |
-| S2.2 | Stop rule (2 confirmations) and no-answer retry | ⬜ | Retry is on the cut list (#6) |
-| S2.3 | `can_dial` limits (allow-list, rate, cool-down, do-not-call, max per request) | ⬜ | Never cut |
-| S2.4 | `facilities.find / rank / build_batch` with a fresh Places contact | ⬜ | Widening 5 → 10 → 20 km |
-| S2.5 | 1 real + 1 simulated call at once from a script | ⬜ | Changed 5 Dec (builder): dev 1 real + 1 simulated; demo real calls only |
+| S2.1 | `batch.py`: one task per call, call states | ✅ | `backend/batch.py`; states in Firestore `calls`; verified outcome stored on each call |
+| S2.2 | Stop rule (2 confirmations) and no-answer retry | ✅ | Retry once after no answer / busy (SIP 486/480/408/487 read from LiveKit's error) |
+| S2.3 | `can_dial` limits (allow-list, rate, cool-down, do-not-call, max per request) | ✅ | `backend/guardrails.py`: allow-list, do-not-call, test mode required (never dials a facility), max per request, 1 call + 1 retry per facility, a free test phone per real call; every decision in `audit_log`. Cool-down: ranking leaves out a centre that said no in the last 30 min |
+| S2.4 | `facilities.find / rank / build_batch` with a fresh Places contact | ✅ | `backend/facilities.py`; weights in `config.yaml ranking`. Live run: 9 centres within 5 km of Gachibowli, e-RaktKosh stock matched to 4. Widening not built (stretch) |
+| S2.5 | 1 real + 1 simulated call at once from a script | ✅ | `scripts/run_batch.py`. 0 real + 1 simulated run: request r_1205-071719-5690, Medicover, verified available 5 units. Then r_1205-072954-95d0: real (builder as Medicover) + simulated (KIMS) at once, both verified; three faults found and fixed |
 | S2.6 | Check LiveKit and Gemini Live concurrency | ✅ | 5 Dec: 2, 3 and 5 simulated calls at once (4, 6, 10 agent sessions) all completed on the free LiveKit plan with self-hosted workers. Latency rose at 5 (one call 4.9 s median); VM load about 3 on 4 vCPU. Fixed on the way: rooms closed at 60 s in simulated calls |
 
 ### S3 ADK agent + intake → M3

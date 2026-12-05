@@ -27,6 +27,7 @@ class CallRules(BaseModel):
     retry_after_s: int
     agent_join_timeout_s: int
     room_margin_s: int = 60  # a call's room lives time_cap_s + this (backend/calls.py)
+    max_per_request: int = 8  # calls one request may place, retries included (backend/guardrails.py)
 
 
 class VoiceOption(BaseModel):
@@ -87,6 +88,7 @@ class LiveCallTimings(BaseModel):
     end_max_wait_s: float
     goodbye_wait_s: float
     last_words_s: float
+    unanswered_wait_s: float
 
 
 class TurnTaking(BaseModel):
