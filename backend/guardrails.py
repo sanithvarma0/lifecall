@@ -1,7 +1,7 @@
-"""Who may be dialled (build/HLD.md section 6, LLD section 2). Ported from AgentHire's
+"""Who may be dialled and texted (build/HLD.md section 6, LLD section 2). Ported from AgentHire's
 `can_dial`, with LifeCall's allow-list and per-request limits.
 
-Only the batch (`place_calls_batch`, and `request_hold` in S6) dials, and only through
+Only the batch (`place_calls_batch` and `request_hold`) dials, and only through
 `can_dial`. It is a pure function so every rule is tested; the batch writes each decision,
 allowed or refused, to the audit log.
 
@@ -48,8 +48,12 @@ def route_phones(settings: Settings) -> list[str]:
     return [p for p in phones if p in allowed]
 
 
+AVAILABILITY = "blood_bank_availability"
+HOLD = "hold_request"
+
+
 def can_dial(facility: dict[str, Any], mode: Mode, *, request_calls: Iterable[dict[str, Any]],
-             lines_in_use: Iterable[str], settings: Settings) -> DialDecision:
+             lines_in_use: Iterable[str], settings: Settings, kind: str = AVAILABILITY) -> DialDecision:
     """Whether this facility may be called for this request now, and how. Checks, in order:
 
     1. The facility is on the allow-list: an active e-RaktKosh blood centre, not do-not-call.
@@ -69,7 +73,10 @@ def can_dial(facility: dict[str, Any], mode: Mode, *, request_calls: Iterable[di
     limit = settings.calls.max_per_request
     if len(calls) >= limit:
         return DialDecision(False, f"this request has used all {limit} of its calls")
-    earlier = [c for c in calls if c.get("facility_id") == facility.get("id")]
+    # Each kind of call is counted on its own: a hold call follows an availability call to the
+    # same centre (S6), and is itself allowed once, plus a retry after no answer.
+    earlier = [c for c in calls if c.get("facility_id") == facility.get("id")
+               and c.get("kind", AVAILABILITY) == kind]
     if len(earlier) >= 2:
         return DialDecision(False, "already called twice for this request")
     if earlier and earlier[-1].get("status") not in RETRYABLE:
@@ -84,3 +91,38 @@ def can_dial(facility: dict[str, Any], mode: Mode, *, request_calls: Iterable[di
         return DialDecision(False, f"no free test phone: {phones} configured, all in use"
                             if phones else "no test phone: DEMO_ROUTE_PHONE must be one of ALLOWED_NUMBERS")
     return DialDecision(True, "", free[0], "builder_test_mode")
+
+
+@dataclass(frozen=True)
+class MessageDecision:
+    allowed: bool
+    reason: str = ""
+    send_to: str = ""          # the phone the SMS goes to (a test phone in test mode)
+    preview_only: bool = False  # allowed, but config says show it in the console without sending
+
+    def audit_entry(self, request_id: str, facility_id: str) -> dict[str, Any]:
+        masked = f"{self.send_to[:-4]}****" if self.send_to else ""
+        return {"action": "can_message", "request_id": request_id, "facility_id": facility_id,
+                "allowed": self.allowed, "reason": self.reason, "send_to_masked": masked,
+                "preview_only": self.preview_only}
+
+
+def can_message(*, request_messages: int, settings: Settings) -> MessageDecision:
+    """Whether the requester may be sent an SMS for this request now, and to which phone. Checks:
+
+    1. Test mode is on. This prototype texts only the builder's own phones.
+    2. The request has not used up its messages (`messages.max_per_request`).
+    3. A test phone is set (DEMO_ROUTE_PHONE, one of ALLOWED_NUMBERS).
+
+    With `messages.sms_enabled: false` the SMS is allowed but only shown in the console.
+    """
+    rules = settings.raw.get("messages") or {}
+    if not settings.test_mode:
+        return MessageDecision(False, "test mode is off: this prototype texts only the builder's test phone")
+    limit = int(rules.get("max_per_request", 2))
+    if request_messages >= limit:
+        return MessageDecision(False, f"this request has used all {limit} of its messages")
+    phones = route_phones(settings)
+    if not phones:
+        return MessageDecision(False, "no test phone: DEMO_ROUTE_PHONE must be one of ALLOWED_NUMBERS")
+    return MessageDecision(True, "", phones[0], preview_only=not rules.get("sms_enabled", False))

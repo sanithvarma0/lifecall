@@ -30,3 +30,4 @@ Thumbs.db
 evals/last_regression.md
 web/node_modules/
 data/verifier_speed.txt
+web/*.tsbuildinfo

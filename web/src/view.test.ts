@@ -44,3 +44,30 @@ describe("buildView", () => {
     expect(view.summary).toMatchObject({ written_by: "code", problems: ["2 hours"] });
   });
 });
+
+describe("the hold", () => {
+  const events = [
+    ev("call.queued", { call_id: "c1", facility_id: "f1", facility: "Omega", mode: "simulated", kind: "blood_bank_availability" }),
+    ev("call.outcome", { call_id: "c1", outcome: "available", simulated: true, facts: [], not_confirmed: [] }),
+    ev("hold.status", { facility_id: "f1", status: "approved", send_without_hold: false }),
+    ev("hold.status", { facility_id: "f1", facility: "Omega", status: "calling" }),
+    ev("call.queued", { call_id: "c2", facility_id: "f1", facility: "Omega", mode: "simulated", kind: "hold_request" }),
+    ev("call.outcome", { call_id: "c2", outcome: "hold_confirmed", kind: "hold_request", simulated: true, facts: [],
+                        not_confirmed: [] }),
+    ev("hold.status", { facility_id: "f1", facility: "Omega", status: "held", outcome: "hold_confirmed" }),
+    ev("sms.sent", { facility_id: "f1", status: "preview", to_masked: "+91987654****", body: "LifeCall (TEST…)" }),
+    ev("hold.status", { status: "summary", text: "Omega will keep 2 units.", written_by: "agent", problems: [] }),
+  ];
+  const view = buildView(events);
+
+  it("tracks the hold, its summary and the SMS", () => {
+    expect(view.hold).toMatchObject({ facilityId: "f1", facility: "Omega", status: "held" });
+    expect(view.hold?.summary?.text).toBe("Omega will keep 2 units.");
+    expect(view.sms).toMatchObject({ status: "preview", toMasked: "+91987654****" });
+  });
+
+  it("does not count a hold call as a centre confirming", () => {
+    expect(view.calls.map((c) => c.kind)).toEqual(["blood_bank_availability", "hold_request"]);
+    expect(kpis(view, Date.parse("2026-12-05T09:05:00Z")).confirmed).toBe(1);
+  });
+});

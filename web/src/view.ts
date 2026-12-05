@@ -21,12 +21,26 @@ export interface CallView {
   facts: VerifiedFact[];
   notConfirmed: string[];
   simulated: boolean;
+  kind: string;
 }
 
 export interface Step { tool: string; status: string; at: string; result?: string }
 export interface RankedRow { facility_id: string; name: string; score: number; reasons: string[] }
 export interface Hint { available: boolean; units: number | null; age_min: number | null }
 export interface Summary { text: string; written_by: string; agent_text: string | null; problems: string[] }
+export interface HoldView {
+  facilityId: string;
+  facility: string;
+  status: string; // approved | calling | held | not_held | refused | failed
+  withoutHold: boolean;
+  reason: string | null;
+  summary: Summary | null;
+}
+export interface SmsView { status: string; toMasked: string; body: string; error: string | null; reason: string | null }
+
+export const AVAILABILITY = "blood_bank_availability";
+export const HOLD = "hold_request";
+export const GOOD = new Set(["available", "hold_confirmed"]);
 
 export interface View {
   status: string;
@@ -39,13 +53,15 @@ export interface View {
   notices: string[];
   summary: Summary | null;
   firstConfirmedAt: string | null;
+  hold: HoldView | null;
+  sms: SmsView | null;
 }
 
 export const LIVE = new Set(["queued", "dialling", "in_progress", "ended", "verifying"]);
 
 export function emptyView(): View {
   return { status: "", failed: null, startedAt: null, steps: [], ranked: [], hints: {}, calls: [], notices: [],
-           summary: null, firstConfirmedAt: null };
+           summary: null, firstConfirmedAt: null, hold: null, sms: null };
 }
 
 function callOf(view: View, e: LcEvent): CallView {
@@ -54,7 +70,7 @@ function callOf(view: View, e: LcEvent): CallView {
   if (!call) {
     call = { callId: id, facilityId: e.payload.facility_id ?? "", facility: e.payload.facility ?? "", answeredBy: "",
              behaviour: null, status: "queued", lines: [], liveFacts: [], outcome: null, summary: "", facts: [],
-             notConfirmed: [], simulated: false };
+             notConfirmed: [], simulated: false, kind: e.payload.kind ?? AVAILABILITY };
     view.calls.push(call);
   }
   return call;
@@ -87,6 +103,7 @@ export function apply(view: View, e: LcEvent): View {
       call.answeredBy = p.answered_by ?? "";
       call.behaviour = p.behaviour ?? null;
       call.simulated = p.mode === "simulated";
+      call.kind = p.kind ?? AVAILABILITY;
       break;
     }
     case "call.status": {
@@ -108,6 +125,7 @@ export function apply(view: View, e: LcEvent): View {
       call.facts = p.facts ?? [];
       call.notConfirmed = p.not_confirmed ?? [];
       call.simulated = !!p.simulated;
+      if (p.kind) call.kind = p.kind;
       if (p.outcome === "available" && !view.firstConfirmedAt) view.firstConfirmedAt = e.at;
       break;
     }
@@ -121,6 +139,26 @@ export function apply(view: View, e: LcEvent): View {
       view.summary = { text: p.text, written_by: p.written_by ?? "agent", agent_text: p.agent_text ?? null,
                        problems: p.problems ?? [] };
       break;
+    case "hold.status": {
+      const hold: HoldView = view.hold ?? { facilityId: p.facility_id ?? "", facility: p.facility ?? "", status: "approved",
+                                            withoutHold: false, reason: null, summary: null };
+      if (p.facility_id) hold.facilityId = p.facility_id;
+      if (p.facility) hold.facility = p.facility;
+      if (p.send_without_hold) hold.withoutHold = true;
+      if (p.status === "summary") {
+        hold.summary = { text: p.text, written_by: p.written_by ?? "agent", agent_text: p.agent_text ?? null,
+                         problems: p.problems ?? [] };
+      } else {
+        hold.status = p.status;
+        if (p.reason || p.error) hold.reason = p.reason ?? p.error;
+      }
+      view.hold = hold;
+      break;
+    }
+    case "sms.sent":
+      view.sms = { status: p.status, toMasked: p.to_masked ?? "", body: p.body ?? "", error: p.error ?? null,
+                   reason: p.reason ?? null };
+      break;
   }
   return view;
 }
@@ -131,7 +169,7 @@ export function buildView(events: LcEvent[]): View {
 
 export function kpis(view: View, now: number) {
   const live = view.calls.filter((c) => LIVE.has(c.status) && c.outcome == null).length;
-  const confirmed = view.calls.filter((c) => c.outcome === "available").length;
+  const confirmed = view.calls.filter((c) => c.kind === AVAILABILITY && c.outcome === "available").length;
   const start = view.startedAt ? Date.parse(view.startedAt) : null;
   const first = view.firstConfirmedAt ? Date.parse(view.firstConfirmedAt) : null;
   return {

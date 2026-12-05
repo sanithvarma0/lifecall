@@ -62,10 +62,33 @@ def quote_in_line(quote: str, line: str, threshold: float = QUOTE_MATCH) -> bool
     if not quoted:
         return False
     said = set(words(line))
-    found = sum(w in said for w in quoted)
+    found = sum(_word_found(w, said, line) for w in quoted)
     if len(quoted) <= SHORT_QUOTE_WORDS:
         return found == len(quoted)
     return found / len(quoted) >= threshold
+
+
+def _word_found(word: str, said: set[str], line: str) -> bool:
+    """Whether a quoted word is in the line: as written, as an English word in another script
+    ("units" / "యూనిట్స్"), or as the same number in other words ("5" / "ఫైవ్")."""
+    if word in said:
+        return True
+    if (spellings := _loanwords().get(word)) and spellings & said:
+        return True
+    value = numbers_in(word)
+    return bool(value) and bool(value & numbers_in(line))
+
+
+@lru_cache
+def _loanwords() -> dict[str, frozenset[str]]:
+    """Each spelling of an English loanword -> all its spellings (backend/lang/loanwords.yaml)."""
+    data = yaml.safe_load((LANG_DIR / "loanwords.yaml").read_text(encoding="utf-8"))
+    groups: dict[str, set[str]] = {}
+    for english, forms in data["words"].items():
+        group = {w for entry in [english, *forms] for w in words(str(entry))}
+        for w in group:
+            groups.setdefault(w, set()).update(group)
+    return {w: frozenset(group) for w, group in groups.items()}
 
 
 def numbers(text: str) -> set[int]:
@@ -146,6 +169,20 @@ def numbers_in(text: str) -> set[int]:
         if value in tens and following is not None and 1 <= following <= 9:
             found.add(value + following)
     return found
+
+
+@lru_cache
+def _goodbye_phrases() -> frozenset[tuple[str, ...]]:
+    data = yaml.safe_load((LANG_DIR / "goodbye.yaml").read_text(encoding="utf-8"))
+    return frozenset(p for entry in data.get("whole", []) if (p := _phrase(entry)))
+
+
+def says_goodbye(text: str) -> bool:
+    """Whether the text has a phone goodbye in it, in any of the app's languages
+    (backend/lang/goodbye.yaml)."""
+    said = words(text)
+    phrases = _goodbye_phrases()
+    return any(_phrase_at(said, i, phrases) for i in range(len(said)))
 
 
 def negated(text: str) -> bool:

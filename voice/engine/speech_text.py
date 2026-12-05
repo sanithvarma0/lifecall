@@ -234,3 +234,13 @@ def clean_for_speech(text: str) -> str:
 def unspeakable_characters(text: str) -> str:
     """The characters `clean_for_speech` would remove, for reporting."""
     return "".join(_NOT_SPEAKABLE.findall(text)).strip()
+
+
+# Markers Gemini Live's output transcript sometimes holds instead of words, such as
+# "<no speech>{pause}" (call f1db, 5 Dec). They were never spoken.
+_TRANSCRIPT_MARKER = re.compile(r"<[^<>]{1,40}>|\{[^{}]{1,40}\}")
+
+
+def strip_transcript_markers(text: str) -> str:
+    """The transcript without markers like <no speech> or {pause}; empty if nothing was said."""
+    return _SPACES.sub(" ", _TRANSCRIPT_MARKER.sub(" ", text)).strip()

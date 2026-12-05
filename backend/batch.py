@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -28,7 +29,7 @@ from livekit import api
 
 from backend import store
 from backend.calls import dispatch_facility, open_call
-from backend.guardrails import RETRYABLE, can_dial
+from backend.guardrails import AVAILABILITY, HOLD, RETRYABLE, can_dial
 from backend.models import Outcome
 from backend.persona import assign_behaviours, build_persona
 from backend.settings import ROOT, Settings
@@ -94,10 +95,16 @@ async def _set(state: BatchState, call: dict[str, Any], status: str, **fields: A
 
 
 async def run_call(state: BatchState, facility: dict[str, Any], mode: str, *, behaviour: str | None,
-                   stock_hint: int | None, attempt: int = 1) -> dict[str, Any] | None:
-    """One call, from can_dial to its verified outcome. Returns the call record (None if refused)."""
+                   stock_hint: int | None, attempt: int = 1, kind: str = AVAILABILITY,
+                   hold: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """One call, from can_dial to its verified outcome. Returns the call record (None if refused).
+
+    `kind` is the call type (voice/kinds.yaml). A hold call (S6) carries `hold`: the units to keep
+    aside, the earlier call, and the patient's name and family's number only if the coordinator
+    gave them (LLD 5.1)."""
     s = state.settings
-    decision = can_dial(facility, mode, request_calls=state.calls, lines_in_use=state.lines_in_use, settings=s)
+    decision = can_dial(facility, mode, request_calls=state.calls, lines_in_use=state.lines_in_use, settings=s,
+                        kind=kind)
     await asyncio.to_thread(store.audit, decision.audit_entry(facility["id"], state.request_id, mode))
     if not decision.allowed:
         state.on_event("call.refused", {"facility": facility["name"], "reason": decision.reason})
@@ -106,18 +113,20 @@ async def run_call(state: BatchState, facility: dict[str, Any], mode: str, *, be
         state.lines_in_use.add(decision.dial_to)
 
     call_id = store.new_id("c")
-    call = {"id": call_id, "request_id": state.request_id, "facility_id": facility["id"],
+    call = {"id": call_id, "request_id": state.request_id, "facility_id": facility["id"], "kind": kind,
             "facility_name": facility["name"], "mode": mode, "answered_by": decision.answered_by,
             "behaviour": behaviour, "attempt": attempt, "language": state.language,
-            "group": state.need["group"], "component": state.need["component"], "status": "queued"}
+            "group": state.need["group"], "component": state.need["component"], "status": "queued",
+            "queued_at": datetime.now(timezone.utc).isoformat()}
     state.calls.append(call)
     await asyncio.to_thread(store.create_call, dict(call), call_id)
     state.on_event("call.queued", {"call_id": call_id, "facility_id": facility["id"], "facility": facility["name"],
-                                   "mode": mode,
+                                   "mode": mode, "kind": kind,
                                    "answered_by": decision.answered_by, "behaviour": behaviour})
-    meta = {"call_id": call_id, "request_id": state.request_id, "kind": "blood_bank_availability",
+    need = dict(state.need, units=hold["units"]) if hold else state.need
+    meta = {"call_id": call_id, "request_id": state.request_id, "kind": kind,
             "language": state.language, "facility": {"name": facility["name"], "area": facility.get("district", "")},
-            "need": spoken_need(state.need, s), "simulated": mode == "simulated", "behaviour": behaviour,
+            "need": spoken_need(need, s), "hold": hold, "simulated": mode == "simulated", "behaviour": behaviour,
             "time_cap_s": s.calls.time_cap_s}
     room = ""
     try:
@@ -136,7 +145,8 @@ async def run_call(state: BatchState, facility: dict[str, Any], mode: str, *, be
                 await state.lk.room.delete_room(api.DeleteRoomRequest(room=room))
                 return call
         else:
-            persona = build_persona(facility["name"], spoken_need(state.need, s), behaviour or "as_portal",
+            default = "hold_agrees" if kind == HOLD else "as_portal"
+            persona = build_persona(facility["name"], spoken_need(need, s), behaviour or default,
                                     state.language, area=facility.get("district", ""), stock_hint=stock_hint)
             await dispatch_facility(state.lk, s, room, call_id, persona)
         await _set(state, call, "in_progress")
@@ -153,15 +163,17 @@ async def run_call(state: BatchState, facility: dict[str, Any], mode: str, *, be
         if outcome.outcome == Outcome.AVAILABLE:
             state.confirmed += 1
         await _set(state, call, "verified", outcome=outcome.model_dump(mode="json"), summary=outcome.summary_en,
-                   verified_outcome=outcome.outcome.value)
+                   verified_outcome=outcome.outcome.value, verified_at=datetime.now(timezone.utc).isoformat())
         simulated = mode == "simulated"
         state.on_event("call.outcome", {
-            "call_id": call_id, "facility_id": facility["id"], "facility": facility["name"],
+            "call_id": call_id, "facility_id": facility["id"], "facility": facility["name"], "kind": kind,
             "answered_by": decision.answered_by, "simulated": simulated, "behaviour": behaviour,
             "outcome": outcome.outcome.value, "summary": outcome.summary_en,
             "facts": [{"name": f.name, "value": f.value, "quote": f.quote, "line_no": f.line_no}
                       for f in outcome.facts if f.confirmed],
             "not_confirmed": [f.name for f in outcome.facts if not f.confirmed]})
+        if kind == HOLD:
+            return call  # the map shows availability; a hold is shown on the result card
         state.on_event("map.pin", {"call_id": call_id, "facility_id": facility["id"], "name": facility["name"],
                                    "lat": facility.get("lat"), "lng": facility.get("lng"),
                                    "outcome": outcome.outcome.value, "simulated": simulated})
@@ -174,18 +186,25 @@ async def run_call(state: BatchState, facility: dict[str, Any], mode: str, *, be
 
 
 async def run_with_retry(state: BatchState, facility: dict[str, Any], mode: str, *, behaviour: str | None,
-                         stock_hint: int | None) -> list[dict[str, Any]]:
-    """A call, and its single retry after no answer or busy, unless the stop rule has fired."""
+                         stock_hint: int | None, kind: str = AVAILABILITY,
+                         hold: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """A call, and its single retry after no answer or busy. An availability call is not retried
+    once the stop rule has fired; a hold call is (the stop rule is about finding centres)."""
     done = []
-    call = await run_call(state, facility, mode, behaviour=behaviour, stock_hint=stock_hint)
+    call = await run_call(state, facility, mode, behaviour=behaviour, stock_hint=stock_hint, kind=kind, hold=hold)
     if call:
         done.append(call)
-    if call and call["status"] in RETRYABLE and not state.stopped:
+
+    def go_on() -> bool:
+        return kind == HOLD or not state.stopped
+
+    if call and call["status"] in RETRYABLE and go_on():
         state.on_event("call.retry_scheduled", {"facility": facility["name"],
                                                 "in_s": state.settings.calls.retry_after_s})
         await asyncio.sleep(state.settings.calls.retry_after_s)
-        if not state.stopped:
-            retry = await run_call(state, facility, mode, behaviour=behaviour, stock_hint=stock_hint, attempt=2)
+        if go_on():
+            retry = await run_call(state, facility, mode, behaviour=behaviour, stock_hint=stock_hint, attempt=2,
+                                   kind=kind, hold=hold)
             if retry:
                 done.append(retry)
     return done

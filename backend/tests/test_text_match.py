@@ -37,3 +37,31 @@ def test_spelling_variants_of_the_same_sound_match() -> None:
     assert quote_in_line("\u0935\u0949\u0907\u0938", "\u0935\u094b\u0907\u0938")  # voice, candra o vs o
     assert quote_in_line("\u091c\u093c\u0930\u0942\u0930", "\u091c\u0930\u0942\u0930")  # zaroor with and without nukta
     assert not quote_in_line("\u0928\u0939\u0940\u0902", haan_anusvara)          # "nahin" is still not "haan"
+
+def test_a_quote_in_english_matches_the_same_words_in_telugu_script() -> None:
+    """Call ae31 (6 Dec): "5 units" and "five units" were refused against "ఫైవ్ యూనిట్స్",
+    so the units fact was never recorded and the agent said its goodbye twice."""
+    line = "ఇప్పుడు ఫైవ్ యూనిట్స్ అవైలబుల్ ఉన్నాయండి."
+    assert quote_in_line("5 units", line)
+    assert quote_in_line("five units", line)
+    assert quote_in_line("5 units", "టోటల్ 5 యూనిట్స్ అవైలబుల్ గా ఉన్నాయి.")
+    assert quote_in_line("2 units", "दो यूनिट्स हैं")
+
+
+def test_a_different_number_or_a_missing_word_still_does_not_match() -> None:
+    line = "ఇప్పుడు ఫైవ్ యూనిట్స్ అవైలబుల్ ఉన్నాయండి."
+    assert not quote_in_line("6 units", line)
+    assert not quote_in_line("5 bottles", line)
+    assert not quote_in_line("units", "మీకు ఎన్ని కావాలి?")
+
+
+def test_a_phone_goodbye_is_found_in_each_language_and_thanks_alone_is_not_one() -> None:
+    from backend.text_match import says_goodbye
+    assert says_goodbye("సరే అండి, చూసినందుకు thanks. ఉంటానండి.")
+    assert says_goodbye("లేనందుకు thanks అండి, ఉంటాను")
+    assert says_goodbye("ठीक है जी, thank you। नमस्ते।")
+    assert says_goodbye("Okay, thank you, bye.")
+    # Simulated call 134e (6 Dec) and the Omega call (5 Dec) ended on these, with no goodbye:
+    assert not says_goodbye("సరే అండి, డాక్టర్ రిక్విజిషన్ ఫామ్ తీసుకొని రమ్మన్నారు కదా. థాంక్స్ అండి.")
+    assert not says_goodbye("సరే అండి, డాక్టర్ గారు O negative అడిగారు. మీ దగ్గర లేనందుకు థాంక్స్ అండి.")
+    assert not says_goodbye("అవి ఎప్పుడూ ఉంటాయి")  # "they will be there", not a goodbye

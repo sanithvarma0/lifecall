@@ -70,7 +70,7 @@ export default function App() {
         </section>
 
         <aside className="right">
-          <Results view={view} />
+          <Results view={view} requestId={requestId} />
           {calls.length > 0 && <h2 className="calls-title">Calls · all at once</h2>}
           {calls.map((c) => <CallTile key={c.callId} call={c} hint={view.hints[c.facilityId]} />)}
           {!requestId && (

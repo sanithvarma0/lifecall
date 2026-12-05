@@ -109,7 +109,8 @@ def test_second_hindi_call_is_confirmed_from_their_own_lines() -> None:
     result = ground(AVAIL, proposed, lines, "c1", Language.HINDI)
     assert result.outcome == Outcome.AVAILABLE
     assert all(f.confirmed for f in result.facts), [f.reason for f in result.facts]
-    assert result.summary_en == "Available. available: yes, units: 1, hold possible: yes."
+    # The availability call no longer records a hold (enquiry only, 5 Dec), so that fact is dropped.
+    assert result.summary_en == "Available. available: yes, units: 1."
 
 
 def test_quoting_the_agent_is_never_confirmed() -> None:

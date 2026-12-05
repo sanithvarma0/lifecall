@@ -5,7 +5,8 @@ Each tool takes the request id and returns a small JSON-able dict for the model.
 for a request (centres found, hints, ranking, the running batch) is held in `RUNS` in this
 process; the request and its calls are also in Firestore.
 
-Hold and SMS tools (request_hold, notify_requester) arrive with S6.
+request_hold and notify_requester run only after the coordinator approves a hold in the console
+(POST /api/requests/{id}/hold sets `Run.hold_approval` and resumes the agent's session).
 """
 
 from __future__ import annotations
@@ -18,8 +19,11 @@ from typing import Any, Callable
 from livekit import api
 
 from backend import store
-from backend.batch import BatchState, run_batch
+from backend.batch import BatchState, run_batch, run_with_retry
 from backend.facilities import Hint, Ranked, build_batch, find, history, rank, stock_hints
+from backend.guardrails import AVAILABILITY, HOLD, can_message
+from backend.messages import ago, confirmed, hold_sms, send_sms
+from backend.models import Outcome
 from backend.settings import get_settings
 from backend.sources.eraktkosh import ERaktKosh
 from backend.sources.places import Places
@@ -43,6 +47,27 @@ class Run:
     batch: BatchState | None = None
     batch_task: asyncio.Task | None = None
     calls: list[dict[str, Any]] = field(default_factory=list)
+    # The agent's session, kept so a hold approval can resume it (agent/coordinator.py).
+    runner: Any = None
+    session_id: str = ""
+    # Set only by POST /api/requests/{id}/hold: {facility_id, requester_name, requester_phone,
+    # share_phone, send_without_hold}.
+    hold_approval: dict[str, Any] | None = None
+    hold_call: dict[str, Any] | None = None
+    messages_sent: int = 0
+
+
+def availability_call(run: Run, facility_id: str) -> dict[str, Any] | None:
+    """The verified call in which this centre said the blood is available, or None."""
+    for call in reversed(run.calls):
+        if (call["facility_id"] == facility_id and call.get("kind", AVAILABILITY) == AVAILABILITY
+                and call.get("verified_outcome") == Outcome.AVAILABLE.value):
+            return call
+    return None
+
+
+def answered_by(call: dict[str, Any]) -> str:
+    return "builder (test mode)" if call["mode"] == "real" else "simulated blood bank"
 
 
 RUNS: dict[str, Run] = {}
@@ -189,8 +214,7 @@ async def wait_for_results(request_id: str, timeout_s: int = 360) -> dict:
         facts = [{"name": f["name"], "value": f["value"], "quote": f["quote"]}
                  for f in verified.get("facts", []) if f.get("confirmed")]
         outcomes.append({"facility_id": call["facility_id"], "name": call["facility_name"],
-                         "answered_by": "builder (test mode)" if call["mode"] == "real" else "simulated blood bank",
-                         "status": call["status"], "outcome": call.get("verified_outcome"),
+                         "answered_by": answered_by(call), "status": call["status"], "outcome": call.get("verified_outcome"),
                          "confirmed_facts": facts})
     confirmed = run.batch.confirmed if run.batch else 0
     status = "results_ready" if confirmed else ("no_result" if done else "calling")
@@ -198,4 +222,122 @@ async def wait_for_results(request_id: str, timeout_s: int = 360) -> dict:
     return {"done": done, "confirmed": confirmed, "outcomes": outcomes}
 
 
-TOOLS = [find_facilities, fetch_stock_hints, rank_facilities, place_calls_batch, wait_for_results]
+async def request_hold(request_id: str, facility_id: str) -> dict:
+    """Phone the centre again and ask it to keep the units aside for the patient. Works only for the
+    centre the coordinator approved a hold at, and only if that centre confirmed the blood is available.
+    The call goes the same way as the earlier one (the builder in test mode, or a simulated blood bank).
+
+    Args:
+        request_id: The request being handled.
+        facility_id: The centre the coordinator approved the hold at.
+
+    Returns:
+        The hold call's verified outcome (hold_confirmed, hold_refused, ...) and its confirmed facts.
+    """
+    run = _run(request_id)
+    approval = run.hold_approval
+    if not approval or approval["facility_id"] != facility_id:
+        return {"refused": "the coordinator has not approved a hold at this centre"}
+    if approval.get("send_without_hold"):
+        return {"refused": "the coordinator chose to send the details without a hold call; use notify_requester"}
+    if run.hold_call is not None:
+        return _hold_result(run.hold_call, note="the hold call was already made")
+    earlier = availability_call(run, facility_id)
+    facility = next((f for f in run.found if f["id"] == facility_id), None)
+    if earlier is None or facility is None or run.batch is None:
+        return {"refused": "this centre has not confirmed the blood is available on a call"}
+    settings = get_settings()
+    said_units = confirmed(earlier, "units")
+    units = run.need["units"]
+    if said_units.isdigit() and int(said_units) > 0:
+        units = min(units, int(said_units))
+    hold = {"units": units, "earlier": {"time": ago(earlier.get("queued_at")),
+                                        "person": confirmed(earlier, "contact_person")},
+            "requester_name": approval.get("requester_name") or ""}
+    if approval.get("share_phone") and approval.get("requester_phone"):
+        hold["requester_phone"] = approval["requester_phone"]
+    mode = earlier["mode"]
+    behaviour = None if mode == "real" else settings.raw["demo"].get("hold_behaviour", "hold_agrees")
+    s = settings.secrets
+    lk = api.LiveKitAPI(s.livekit_url, s.livekit_api_key, s.livekit_api_secret)
+    run.batch.lk = lk
+    run.on_event("hold.status", {"facility_id": facility_id, "facility": facility["name"], "status": "calling",
+                                 "units": units, "answered_by": answered_by(earlier)})
+    await asyncio.to_thread(store.update_request, request_id, {"status": "hold_requested"})
+    try:
+        calls = await run_with_retry(run.batch, facility, mode, behaviour=behaviour, stock_hint=units,
+                                     kind=HOLD, hold=hold)
+    finally:
+        await lk.aclose()
+    if not calls:
+        refused = "the dialling guard refused the hold call"
+        run.on_event("hold.status", {"facility_id": facility_id, "facility": facility["name"], "status": "refused",
+                                     "reason": refused})
+        return {"refused": refused}
+    run.hold_call = calls[-1]
+    run.calls.extend(calls)
+    held = run.hold_call.get("verified_outcome") == Outcome.HOLD_CONFIRMED.value
+    await asyncio.to_thread(store.update_request, request_id, {"status": "held" if held else "results_ready"})
+    run.on_event("hold.status", {"facility_id": facility_id, "facility": facility["name"], "call_id": run.hold_call["id"],
+                                 "status": "held" if held else "not_held",
+                                 "outcome": run.hold_call.get("verified_outcome") or run.hold_call["status"]})
+    return _hold_result(run.hold_call)
+
+
+def _hold_result(call: dict[str, Any], note: str = "") -> dict:
+    verified = call.get("outcome") or {}
+    result = {"status": call["status"], "outcome": call.get("verified_outcome"), "answered_by": answered_by(call),
+              "confirmed_facts": [{"name": f["name"], "value": f["value"], "quote": f["quote"]}
+                                  for f in verified.get("facts", []) if f.get("confirmed")]}
+    return result | ({"note": note} if note else {})
+
+
+async def notify_requester(request_id: str, facility_id: str) -> dict:
+    """Send the requester an SMS with the centre's name, address, map link, what was confirmed and
+    what to bring. The text is written from confirmed facts only. Works only after the hold at this
+    centre was confirmed on a call, or when the coordinator chose to send the details without a hold.
+
+    Args:
+        request_id: The request being handled.
+        facility_id: The centre the coordinator approved.
+
+    Returns:
+        Whether the SMS was sent, to which (masked) phone, and its text.
+    """
+    run = _run(request_id)
+    approval = run.hold_approval
+    if not approval or approval["facility_id"] != facility_id:
+        return {"refused": "the coordinator has not approved this centre"}
+    without_hold = bool(approval.get("send_without_hold"))
+    held = run.hold_call is not None and run.hold_call.get("verified_outcome") == Outcome.HOLD_CONFIRMED.value
+    if not (held or without_hold):
+        return {"refused": "the hold was not confirmed on a call, so there is nothing to send"}
+    earlier = availability_call(run, facility_id)
+    facility = next((f for f in run.found if f["id"] == facility_id), None)
+    if earlier is None or facility is None:
+        return {"refused": "this centre has not confirmed the blood is available on a call"}
+    settings = get_settings()
+    body = hold_sms(facility, run.need, availability=earlier, hold_call=run.hold_call if held else None,
+                    settings=settings, patient=approval.get("requester_name") or "")
+    decision = can_message(request_messages=run.messages_sent, settings=settings)
+    await asyncio.to_thread(store.audit, decision.audit_entry(request_id, facility_id))
+    if not decision.allowed:
+        run.on_event("sms.sent", {"facility_id": facility_id, "status": "refused", "reason": decision.reason,
+                                  "body": body})
+        return {"sent": False, "refused": decision.reason}
+    run.messages_sent += 1
+    masked = f"{decision.send_to[:-4]}****"
+    if decision.preview_only:
+        result = {"status": "preview", "note": "SMS sending is off (config messages.sms_enabled); shown in the console"}
+    else:
+        result = await asyncio.to_thread(send_sms, decision.send_to, body, settings)
+    sent = result["status"] not in ("failed", "preview")
+    if sent:
+        await asyncio.to_thread(store.update_request, request_id, {"status": "notified"})
+    run.on_event("sms.sent", {"facility_id": facility_id, "to_masked": masked, "body": body,
+                              "answered_by": answered_by(run.hold_call or earlier), **result})
+    return {"sent": sent, "to": masked, "status": result["status"], "error": result.get("error", ""), "text": body}
+
+
+TOOLS = [find_facilities, fetch_stock_hints, rank_facilities, place_calls_batch, wait_for_results,
+         request_hold, notify_requester]

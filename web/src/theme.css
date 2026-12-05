@@ -136,21 +136,47 @@ select, input { font: inherit; color: var(--text); background: var(--panel-2); b
 .summary pre { white-space: pre-wrap; font: inherit; margin: 0 0 8px; font-size: 14px; }
 .summary .by { color: var(--faint); font-size: 12px; margin: 0 0 10px; }
 .hold { display: flex; align-items: center; gap: 6px; background: var(--panel-2); border: 1px solid var(--line);
-        color: var(--text); border-radius: 8px; padding: 8px 12px; }
+        color: var(--text); border-radius: 8px; padding: 6px 10px; font-size: 13px; }
+.holdable { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.holdable li { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.holdable .sim { color: #b4a7ff; font-size: 11px; }
+.holdable .real { color: var(--amber); font-size: 11px; }
+.hold-form { margin-top: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2);
+             display: flex; flex-direction: column; gap: 8px; }
+.hold-form h3 { margin: 0; font-size: 13px; }
+.hold-form input[type="text"], .hold-form input[type="tel"] { width: 100%; background: var(--bg); color: var(--text);
+             border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font: inherit; }
+.hold-form label { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--muted); }
+.hold-form .row { display: flex; gap: 8px; }
+.hold-form .go { background: var(--red); color: white; border: 0; border-radius: 8px; padding: 7px 14px; font-weight: 600; }
+.hold-form .cancel { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; }
+.hold-form .fine, .hold-state .fine { color: var(--faint); font-size: 11px; margin: 0; }
+.hold-state { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.hold-state .line { display: flex; gap: 6px; align-items: center; margin: 0; }
+.hold-state .line.ok svg { color: var(--green); }
+.hold-state .line.no svg { color: var(--red); }
+.hold-state .line.wait svg { color: var(--amber); }
+.sms { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
+.sms header { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.sms pre { white-space: pre-wrap; word-break: break-word; font: inherit; font-size: 13px; margin: 0; }
+.sms .tag { margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--amber-soft); color: var(--amber); }
+.sms .tag.sent { background: var(--green-soft); color: var(--green); }
+.sms .tag.failed, .sms .tag.refused { background: var(--red-soft); color: #ff8b8e; }
 
 /* call tiles */
 .calls-title { margin: 6px 0 0; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
 .tile.live { border-color: #5b4a24; box-shadow: inset 3px 0 0 var(--amber); }
-.tile.done.available { box-shadow: inset 3px 0 0 var(--green); }
-.tile.done:not(.available) { box-shadow: inset 3px 0 0 var(--red); }
+.tile.done.ok { box-shadow: inset 3px 0 0 var(--green); }
+.tile.done.no { box-shadow: inset 3px 0 0 var(--red); }
+.tile h3 .kind { color: var(--amber); font-weight: 600; }
 .tile header { display: flex; align-items: center; gap: 8px; }
 .tile h3 { margin: 0; font-size: 14px; flex: 1; }
 .status { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--panel-2); color: var(--muted);
           display: flex; align-items: center; gap: 5px; white-space: nowrap; }
 .tile.live .status { color: var(--amber); background: var(--amber-soft); }
-.tile.done.available .status { color: var(--green); background: var(--green-soft); }
-.tile.done:not(.available) .status { color: #ff8b8e; background: var(--red-soft); }
+.tile.done.ok .status { color: var(--green); background: var(--green-soft); }
+.tile.done.no .status { color: #ff8b8e; background: var(--red-soft); }
 .who { margin: 6px 0; font-size: 12px; }
 .who.real { color: var(--amber); }
 .who.sim { color: #b4a7ff; }

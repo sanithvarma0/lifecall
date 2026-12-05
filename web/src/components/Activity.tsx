@@ -4,7 +4,7 @@
 
 import { Bot, CheckCircle2, Circle, Loader2, PhoneCall, ShieldCheck } from "lucide-react";
 import { FACT_LABELS, OUTCOMES, STATUSES, TOOLS, answeredBy } from "../labels";
-import { LIVE, type CallView, type Hint, type Step } from "../view";
+import { GOOD, HOLD, LIVE, type CallView, type Hint, type Step } from "../view";
 
 export function AgentSteps({ steps }: { steps: Step[] }) {
   if (!steps.length) return null;
@@ -27,10 +27,10 @@ export function CallTile({ call, hint }: { call: CallView; hint?: Hint }) {
   const verified = call.outcome != null;
   const live = LIVE.has(call.status) && !verified;
   return (
-    <article className={`tile ${live ? "live" : ""} ${verified ? `done ${call.outcome}` : ""}`}>
+    <article className={`tile ${live ? "live" : ""} ${verified ? `done ${GOOD.has(call.outcome!) ? "ok" : "no"}` : ""}`}>
       <header>
         <PhoneCall size={15} />
-        <h3>{call.facility}</h3>
+        <h3>{call.kind === HOLD && <span className="kind">Hold call · </span>}{call.facility}</h3>
         <span className={`status ${call.status}`}>
           {live && <Circle size={8} fill="currentColor" />}
           {verified ? OUTCOMES[call.outcome!] ?? call.outcome : STATUSES[call.status] ?? call.status}

@@ -104,6 +104,8 @@ turn_taking:
     end_max_wait_s: 10.0         # and never wait longer than this
     goodbye_wait_s: 1.5          # after end_conversation, for a goodbye to begin before asking for one
     last_words_s: 1.0            # before closing the line, so the last words reach the phone
+    goodbye_word_wait_s: 6.0     # for the goodbye asked for when the closing line had none, to be spoken
+    session_close_s: 8.0         # for the Gemini session to close after the line is closed (it took ~13 s)
     unanswered_wait_s: 8.0       # an agent question holds the call open this long for their answer
   unclear_turns_before_ending: 2
   dead_air_seconds: 3
@@ -113,6 +115,8 @@ turn_taking:
 demo:
   script: true
   behaviours: [as_portal, none_today, one_unit_needs_form, switch_to_hindi, no_answer]
+  # How a simulated blood bank answers a hold call (voice/personas.yaml hold_behaviours).
+  hold_behaviour: hold_agrees
 
 # How the caller names the need on the phone (the request stores the codes).
 labels:
@@ -121,6 +125,14 @@ labels:
            "Oh+": "Bombay O positive", "Oh-": "Bombay O negative"}
   components: {PRBC: "packed red blood cells", whole_blood: "whole blood", platelets_sdp: "single donor platelets",
                platelets_rdp: "random donor platelets", ffp: "fresh frozen plasma", cryo: "cryoprecipitate"}
+
+# The SMS to the requester (backend/messages.py, through can_message). In test mode it goes to
+# DEMO_ROUTE_PHONE only. sms_enabled: false shows the SMS in the console without sending it.
+# Switched on 5 Dec after the builder agreed to the first test SMS.
+messages:
+  sms_enabled: true
+  max_per_request: 2
+  address_max_chars: 120
 
 # LiveKit worker health-check ports. Both workers run on the same VM, so they need different
 # ports; the caller keeps LiveKit's default.

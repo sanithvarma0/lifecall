@@ -88,6 +88,8 @@ class LiveCallTimings(BaseModel):
     end_max_wait_s: float
     goodbye_wait_s: float
     last_words_s: float
+    session_close_s: float
+    goodbye_word_wait_s: float
     unanswered_wait_s: float
 
 

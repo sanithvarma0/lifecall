@@ -1,0 +1,23 @@
+# English words people say on these calls, with the spellings transcripts give them in
+# Telugu and Devanagari script. Used by backend/text_match.py `quote_in_line`, so a fact
+# quoted as "5 units" matches a transcript line "ఫైవ్ యూనిట్స్" (call ae31, 6 Dec: units
+# was refused three times, and the end of the call with it). Language data, not code: add
+# spellings here. Spellings are compared after text_match's normalising, like numbers.yaml.
+
+words:
+  units: [యూనిట్స్, యూనిట్లు, యూనిట్, यूनिट्स, यूनिट, यूनिटस]
+  unit: [యూనిట్, యూనిట్స్, यूनिट]
+  available: [అవైలబుల్, అవేలబుల్, अवेलेबल, अवेलबल, अवैलेबल]
+  blood: [బ్లడ్, ब्लड]
+  negative: [నెగటివ్, నెగెటివ్, नेगेटिव, नेगेटिव्]
+  positive: [పాజిటివ్, पॉजिटिव, पोजिटिव]
+  stock: [స్టాక్, स्टॉक, स्टोक]
+  form: [ఫామ్, ఫారం, ఫారమ్, फॉर्म, फार्म]
+  sample: [సాంపుల్, శాంపిల్, సాంపిల్, सैंपल, सेंपल]
+  requisition: [రిక్విజిషన్, रिक्विजिशन]
+  hours: [అవర్స్, ఆవర్స్, आवर्स, ऑवर्स]
+  hour: [అవర్, आवर]
+  ok: [ఓకే, ओके]
+  okay: [ఓకే, ओके]
+  yes: [ఎస్, यस]
+  no: [నో, नो]

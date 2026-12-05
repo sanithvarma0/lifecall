@@ -20,7 +20,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-from agent.summary_check import checked_summary
+from agent.summary_check import checked_summary, unconfirmed
 from agent.tools import RUNS, TOOLS, Run
 from backend.settings import Settings, get_settings
 
@@ -39,7 +39,12 @@ Requirements:
   banks; never present a simulated answer as a real centre's.
 - Never give medical advice and never suggest another blood group or component.
 - Finish with a ranked summary of at most three lines, best first: the centre, what it confirmed (units,
-  hold, documents, conditions), and who answered. If nothing was confirmed, say so in one line."""
+  hold, documents, conditions), and who answered. If nothing was confirmed, say so in one line.
+- Never call request_hold or notify_requester on your own. Only when a message says the coordinator approved
+  a hold at a centre: call request_hold for that centre (unless the message says to send the details without a
+  hold), then call notify_requester for it if the hold was confirmed or no hold call was wanted. Then reply in
+  at most two lines: whether they agreed to keep the units aside and until when, and whether the SMS was sent
+  or only previewed. Never say blood is reserved or held unless request_hold returned hold_confirmed."""
 
 
 def build_agent(settings: Settings, on_event: Callable[[str, dict[str, Any]], None]) -> LlmAgent:
@@ -75,19 +80,58 @@ async def run_request(run: Run, request_text: str, settings: Settings | None = N
     RUNS[run.request_id] = run
     agent = build_agent(settings, run.on_event)
     sessions = InMemorySessionService()
-    runner = Runner(app_name=APP_NAME, agent=agent, session_service=sessions)
+    run.runner = Runner(app_name=APP_NAME, agent=agent, session_service=sessions)
     session = await sessions.create_session(app_name=APP_NAME, user_id="coordinator",
                                             session_id=run.request_id)
-    message = types.Content(role="user", parts=[types.Part(text=request_text)])
-    summary = ""
-    async for event in runner.run_async(user_id="coordinator", session_id=session.id, new_message=message):
-        if event.is_final_response() and event.content and event.content.parts:
-            summary = "".join(p.text or "" for p in event.content.parts if not getattr(p, "thought", False))
+    run.session_id = session.id
+    summary = await _turn(run, request_text)
     outcomes = _outcomes(run)
     shown, problems = checked_summary(summary, outcomes, run.need)
     run.on_event("agent.summary", {"text": shown, "written_by": "agent" if not problems else "code",
                                    "agent_text": summary if problems else None, "problems": problems})
     return shown
+
+
+async def _turn(run: Run, text: str) -> str:
+    """Send the agent one message in its session and return its final reply."""
+    message = types.Content(role="user", parts=[types.Part(text=text)])
+    reply = ""
+    async for event in run.runner.run_async(user_id="coordinator", session_id=run.session_id, new_message=message):
+        if event.is_final_response() and event.content and event.content.parts:
+            reply = "".join(p.text or "" for p in event.content.parts if not getattr(p, "thought", False))
+    return reply
+
+
+def approval_message(run: Run) -> str:
+    """The message that resumes the agent after the coordinator approves a hold (LLD section 6)."""
+    approval = run.hold_approval or {}
+    if approval.get("send_without_hold"):
+        return (f"The coordinator approved centre {approval['facility_id']} and chose to send the details "
+                "without a hold call.")
+    return f"The coordinator approved a hold at {approval['facility_id']}."
+
+
+async def resume_for_hold(run: Run) -> str:
+    """Resume the request's agent session once a hold is approved. The agent's reply is checked like the
+    summary; if it states a number no call confirmed, the console shows a line written by code instead."""
+    reply = await _turn(run, approval_message(run))
+    problems = unconfirmed(reply, _outcomes(run), run.need) if reply.strip() else ["the agent wrote no reply"]
+    shown = hold_line(run) if problems else reply
+    run.on_event("hold.status", {"status": "summary", "text": shown, "written_by": "code" if problems else "agent",
+                                 "agent_text": reply if problems else None, "problems": problems})
+    return shown
+
+
+def hold_line(run: Run) -> str:
+    """What happened with the hold, from the verified hold call alone."""
+    call = run.hold_call
+    if call is None:
+        return "No hold call was made."
+    if call.get("verified_outcome") != "hold_confirmed":
+        return f"{call['facility_name']} did not confirm a hold ({call.get('verified_outcome') or call['status']})."
+    facts = {f["name"]: f["value"] for f in (call.get("outcome") or {}).get("facts", []) if f.get("confirmed")}
+    until = f" ({facts['hold_until']})" if facts.get("hold_until") else ""
+    return f"{call['facility_name']} confirmed the hold{until}."
 
 
 def _outcomes(run: Run) -> list[dict[str, Any]]:

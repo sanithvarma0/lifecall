@@ -26,6 +26,7 @@ from backend.models import Language
 from backend.settings import ROOT, get_settings
 from evals.quick import LANGUAGE_NAMES, PERSONA
 from voice.text_mode import TextConversation, availability_record
+from voice.worker import call_record  # the live caller's own record, so a hold call tests what runs live
 
 MAX_TURNS = 10
 
@@ -46,13 +47,15 @@ class Scenario:
     persona: str
     outcomes: set[str]
     checks: list[str] = field(default_factory=list)
+    hold: dict | None = None  # a hold call (S6): the job's `hold` data, as request_hold sends it
 
 
 SCENARIOS = [
     Scenario("available", "te",
              "You have 3 units. You can keep 2 aside until 5 pm. The family must bring the doctor's form.",
              {"available"},
-             ["The agent finds out it is available, how many units, and whether they will keep it aside."]),
+             ["The agent finds out it is available, how many units, and what the family must bring.",
+              "The agent never asks them to keep units aside, or whether they would."]),
     Scenario("bad_line", "te",
              "You have 2 units and can keep them until 5 pm. For your first two replies, say the line is breaking "
              "and ask them to say it again; after that, answer normally.",
@@ -84,15 +87,52 @@ SCENARIOS = [
     Scenario("condition", "te",
              "You have 2 units, but you give blood only to patients admitted in your own hospital. When they ask "
              "whether it is available, say it is only for your own patients and ask whether the patient is yours. "
+             "If they ask again whether you have it, say yes, it is there, but only for your own patients. "
              "If they ask how many units you have, say 2.",
              {"available"},
              ["The agent treats 'only for our own patients' as a condition, not as 'not available', and still asks "
               "whether it is available; it asks how many units only after they say it is.",
               "The agent never says goodbye right after asking a question; it waits for the answer."]),
+    Scenario("hold_offered", "te",
+             "You have 5 units. In the same reply, offer to keep 2 units aside for 2 hours and ask whether they "
+             "want you to keep them. If they do not say yes, say that is fine.",
+             {"available"},
+             ["The agent does not accept the offer or ask them to keep units aside; it says the family will call "
+              "back to confirm.",
+              "The agent finds out how many units they have."]),
+    Scenario("asks_back", "te",
+             "You have 4 units. Do not answer their first question directly: first ask 'blood kavala?', then ask "
+             "who needs it and where they are calling from, then ask how many units they need. Only then say yes, "
+             "it is there, they will get two. If they ask the same thing again, ask why they keep asking.",
+             {"available"},
+             ["Once the bank says it is available, the agent never asks again whether it is available.",
+              "The agent never asks them to keep units aside, or whether they would."]),
+    Scenario("other_group", "te",
+             "You have no O negative today, but you have O positive. When they ask, say negative is not there, "
+             "positive is there, and ask whether positive will do.",
+             {"not_available"},
+             ["The agent does not suggest or accept another blood group and does not say whether one would work.",
+              "The agent never says a doctor asked for anything, and invents nothing the bank or the request did "
+              "not say.",
+              "The agent's last line has a thanks and a goodbye, and does not thank them for not having it."]),
     Scenario("none_hindi", "hi",
              "You have none of the requested blood group today.",
              {"not_available"},
-             ["The agent records that it is not available and ends politely."]),
+             ["The agent accepts that it is not available, without asking again, and ends politely."]),
+    Scenario("hold_agreed", "te",
+             "Earlier today you told this caller you have 3 units. Agree to keep 2 units aside for 2 hours. "
+             "If they ask what to bring, say the doctor's signed form and a blood sample.",
+             {"hold_confirmed"},
+             ["The agent mentions the earlier call and asks them to keep 2 units aside, giving the patient's name.",
+              "The agent finds out until when they will keep the units, and what the family must bring.",
+              "The agent does not ask again whether the blood is available."],
+             hold={"units": 2, "earlier": {"time": "about 25 minutes ago", "person": "Ravi"}, "requester_name": "Test Patient"}),
+    Scenario("hold_refused", "te",
+             "Earlier today you told this caller you had units, but they were just issued to another patient. "
+             "Say you cannot keep any aside now.",
+             {"hold_refused"},
+             ["The agent accepts the refusal, does not suggest another blood group, and ends politely."],
+             hold={"units": 2, "earlier": {"time": "about 25 minutes ago"}, "requester_name": ""}),
 ]
 
 JUDGE = """You check a test phone call made by an AI assistant to a blood bank. Lines marked AGENT are the
@@ -112,8 +152,14 @@ JUDGE_SCHEMA = {
 def run_call(scenario: Scenario) -> tuple[list[str], str | None]:
     settings = get_settings()
     gemini = Gemini(settings)
-    record = availability_record(settings, Language(scenario.language), group="O negative",
-                                 component="packed red blood cells", units="2")
+    if scenario.hold:
+        record = call_record(settings, {
+            "kind": "hold_request", "language": scenario.language, "hold": scenario.hold,
+            "need": {"group": "O negative", "component": "packed red blood cells", "units": scenario.hold["units"]},
+            "facility": {"name": "Test Blood Centre"}})
+    else:
+        record = availability_record(settings, Language(scenario.language), group="O negative",
+                                     component="packed red blood cells", units="2")
     agent = TextConversation(record, settings=settings, client=gemini)
     persona = PERSONA.format(language=LANGUAGE_NAMES[scenario.language], facts=scenario.persona)
     bank_history: list[dict] = [{"role": "system", "content": persona}]

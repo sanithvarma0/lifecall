@@ -62,6 +62,15 @@ export interface Snapshot {
   calls: unknown[];
 }
 
+export interface HoldApproval {
+  facility_id: string;
+  requester_name: string;
+  consent: boolean;
+  requester_phone: string;
+  share_phone: boolean;
+  send_without_hold: boolean;
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   if (!res.ok) {
@@ -96,6 +105,8 @@ export const api = {
     call<{ facilities: Pin[] }>(
       `/api/facilities${group && component ? `?group=${encodeURIComponent(group)}&component=${component}` : ""}`,
     ),
+  hold: (id: string, body: HoldApproval) =>
+    call<{ status: string }>(`/api/requests/${encodeURIComponent(id)}/hold`, json(body)),
   mode: () => call<{ test_mode: boolean; switch_locked: boolean }>("/api/mode"),
   setMode: (test_mode: boolean, pin: string) => call<{ test_mode: boolean }>("/api/mode", json({ test_mode, pin })),
 };

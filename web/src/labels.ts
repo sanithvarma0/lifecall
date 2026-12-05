@@ -26,6 +26,8 @@ export const FACT_LABELS: Record<string, string> = {
   charges_mentioned: "Charges mentioned",
   referred_to: "Suggested instead",
   conditions: "Condition",
+  hold_confirmed: "Will keep aside",
+  units_held: "Units kept aside",
 };
 
 export const OUTCOMES: Record<string, string> = {
@@ -36,6 +38,8 @@ export const OUTCOMES: Record<string, string> = {
   declined: "Would not say",
   no_answer: "No answer",
   unclear: "Unclear",
+  hold_confirmed: "Hold confirmed",
+  hold_refused: "Hold refused",
 };
 
 export const STATUSES: Record<string, string> = {
@@ -56,6 +60,8 @@ export const TOOLS: Record<string, string> = {
   rank_facilities: "Ranking the centres",
   place_calls_batch: "Placing the calls in parallel",
   wait_for_results: "Waiting for verified answers",
+  request_hold: "Calling back to ask for a hold",
+  notify_requester: "Sending the family the details by SMS",
 };
 
 export const BEHAVIOURS: Record<string, string> = {
@@ -65,6 +71,8 @@ export const BEHAVIOURS: Record<string, string> = {
   busy_call_back: "busy, call back",
   switch_to_hindi: "switches to Hindi",
   no_answer: "does not answer",
+  hold_agrees: "agrees to hold",
+  hold_refuses: "units just issued",
 };
 
 export function answeredBy(answered: string | undefined, behaviour?: string | null): string {

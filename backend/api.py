@@ -1,8 +1,9 @@
-"""The console's API (build/LLD.md section 10). Hold (S6) and Listen live (S5) come later.
+"""The console's API (build/LLD.md section 10). Listen live comes later.
 
     POST /api/requests/parse     voice (multipart "audio") or {"text"} -> parsed request, area geocoded
     POST /api/requests           a confirmed request -> request_id; starts the ADK agent run
     GET  /api/requests/{id}      snapshot: request, ranking, calls and their verified outcomes
+    POST /api/requests/{id}/hold approve a hold at a centre that confirmed; resumes the agent
     GET  /api/facilities         centres with map pins and our latest outcome for a need
     GET  /api/mode               test mode; POST switches it, only with TEST_MODE_PIN
 """
@@ -103,6 +104,8 @@ async def facilities(request: Request, group: str | None = None, component: str 
             return [doc.to_dict() for doc in query.stream()]
 
         for call in await asyncio.to_thread(recent):
+            if call.get("kind", "blood_bank_availability") != "blood_bank_availability":
+                continue  # the map shows availability; hold calls are not an availability answer
             if call.get("group") != group or call.get("component") != component or not call.get("verified_outcome"):
                 continue
             at = call.get("updated_at") or call.get("created_at")
@@ -115,6 +118,49 @@ async def facilities(request: Request, group: str | None = None, component: str 
              "district": f.get("district"), "latest": latest.get(f["id"])}
             for f in rows if f.get("geo_status") in GEOCODED and f.get("lat") is not None]
     return {"facilities": pins}
+
+
+class HoldApproval(BaseModel):
+    """The coordinator's approval of a hold (LLD section 10). The patient's name is shared on the
+    hold call only with the family's consent; the family's number only if share_phone is ticked."""
+
+    facility_id: str
+    requester_name: str = Field(default="", max_length=60)
+    consent: bool = False
+    requester_phone: str = Field(default="", max_length=20)
+    share_phone: bool = False
+    send_without_hold: bool = False
+
+
+@router.post("/api/requests/{request_id}/hold", status_code=202)
+async def approve_hold(request_id: str, body: HoldApproval, request: Request) -> dict[str, Any]:
+    from agent.tools import RUNS, availability_call
+
+    run = RUNS.get(request_id)
+    if run is None:
+        raise HTTPException(status_code=409, detail="this request's agent session has ended; start a new request")
+    if request_id in request.app.state.runs:
+        raise HTTPException(status_code=409, detail="the agent is still working on this request")
+    if run.hold_approval is not None:
+        raise HTTPException(status_code=409, detail="a hold was already approved for this request")
+    if availability_call(run, body.facility_id) is None:
+        raise HTTPException(status_code=422, detail="this centre has not confirmed the blood is available on a call")
+    if body.requester_name.strip() and not body.consent:
+        raise HTTPException(status_code=422, detail="the patient's name is shared only with the family's consent")
+    if body.share_phone and not body.requester_phone.strip():
+        raise HTTPException(status_code=422, detail="give the family's number to share it")
+    run.hold_approval = {"facility_id": body.facility_id, "requester_name": body.requester_name.strip(),
+                         "requester_phone": body.requester_phone.strip(), "share_phone": body.share_phone,
+                         "send_without_hold": body.send_without_hold}
+    await asyncio.to_thread(store.update_request, request_id, {"hold_approved_facility": body.facility_id})
+    await asyncio.to_thread(store.audit, {
+        "action": "hold_approved", "request_id": request_id, "facility_id": body.facility_id,
+        "name_given": bool(body.requester_name.strip()), "share_phone": body.share_phone,
+        "send_without_hold": body.send_without_hold})
+    request.app.state.bus.publish(request_id, "hold.status", {
+        "facility_id": body.facility_id, "status": "approved", "send_without_hold": body.send_without_hold})
+    request.app.state.resume_run(request.app, request_id)
+    return {"request_id": request_id, "facility_id": body.facility_id, "status": "approved"}
 
 
 class ModeChange(BaseModel):

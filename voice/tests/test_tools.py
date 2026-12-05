@@ -43,13 +43,13 @@ def test_a_fact_must_quote_the_other_side() -> None:
     assert state.facts["units"].value == "3"
 
 
-def test_available_blood_bank_must_be_asked_units_and_hold_before_ending() -> None:
+def test_available_blood_bank_must_be_asked_units_before_ending() -> None:
     state, _ = make_state()
     state.person_said("yes it is available")
     call_tool(state, "record_fact", {"name": "available", "value": "yes", "said_as": "yes it is available"})
     call_tool(state, "set_outcome", {"outcome": "available"})
     refused = call_tool(state, "end_conversation", {"reason": "done"})
-    assert refused.startswith("Refused") and "units" in refused and "hold_possible" in refused
+    assert refused.startswith("Refused") and "units" in refused and "hold" not in refused
     assert not state.ended
 
 

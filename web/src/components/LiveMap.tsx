@@ -8,7 +8,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { Pin } from "../api";
 import { OUTCOMES } from "../labels";
-import type { CallView, RankedRow } from "../view";
+import { HOLD, type CallView, type RankedRow } from "../view";
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas";
 const BASE = `${ESRI}/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`;
@@ -76,7 +76,8 @@ export function LiveMap({ center, radiusKm, pins, ranked, calls }: Props) {
     if (!layer.current) return;
     layer.current.clearLayers();
     const rankOf = new Map(ranked.map((r, i) => [r.facility_id, i + 1]));
-    const callOf = new Map(calls.map((c) => [c.facilityId, c]));
+    // The map shows availability; a hold call is shown on the result card instead.
+    const callOf = new Map(calls.filter((c) => c.kind !== HOLD).map((c) => [c.facilityId, c]));
     for (const pin of pins) {
       const rank = rankOf.get(pin.id) ?? 0;
       const call = callOf.get(pin.id);

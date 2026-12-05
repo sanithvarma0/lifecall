@@ -26,6 +26,9 @@ CONDUCT = [
     "Everything you write is read aloud by a voice. Write only what should be spoken: no slashes, "
     "brackets, bullet points, emoji or symbols, and never offer alternative word forms.",
     "Keep each turn short: one or two sentences, as people speak on the phone.",
+    # Call 0014 (5 Dec): the opening began "To hear your response, please ensure your audio is on."
+    "Speak only as the caller, to the person on the line. Never talk about audio, microphones, settings, apps "
+    "or connections unless they say they cannot hear you.",
     "Ask one thing at a time and wait for the answer.",
     "When the other person asks you something, just answer it and stop there, so they can go on; do not tack "
     "your own question back on. Never end two turns in a row with the same question. Ask it again only if "
@@ -44,6 +47,9 @@ CONDUCT = [
     "react once, briefly and good-naturedly, the way a person would, and ask your question once more in a "
     "few words. If they still will not answer, say you will call back later, thank them and end the call.",
     "Never ask something and say goodbye in the same turn: after a question, wait for their answer.",
+    "Your last line on a call is a short thanks followed by the goodbye people say on the phone in the "
+    "language you are speaking; say both even when you end the call the moment they answer. If they did not "
+    "have what you asked for, thank them for checking, never for not having it.",
     "A bad line is not a refusal. While they are trying to hear you or asking you something, keep going: "
     "say it again in very few words, slowly, and answer their questions. Offer to call back only if they "
     "still cannot hear you after three tries.",
@@ -105,7 +111,14 @@ CUES = {
                  "in the call's language, following your instructions for the first turn.",
     "after_tool": "This note is for you only. If you have already replied to them this turn, say nothing now "
                   "and wait for them; otherwise reply to them now. Never repeat a question you just asked.",
+    # Used instead of after_tool when the live worker can see the agent has begun replying.
+    "already_replied": "This note is for you only. You are already replying to them, so do not start another "
+                       "reply: say nothing more until they speak.",
     "after_goodbye": "You have already said goodbye. Say nothing more.",
+    # Asked for by code when the closing line had no goodbye word (backend/lang/goodbye.yaml).
+    "goodbye_word": "Your last line had no goodbye. Say only the short goodbye people say at the "
+                    "end of a phone call, in the language you are speaking with them: two or three words, "
+                    "nothing else.",
     "goodbye_now": "Now thank them and say goodbye in one short sentence, in the language you are speaking "
                    "with them. Say nothing else.",
     # Simulated blood banks (voice/facility_worker.py).

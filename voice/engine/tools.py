@@ -30,9 +30,10 @@ def tool_specs(state: ConversationState) -> list[dict[str, Any]]:
                     "name": {"type": "string", "enum": state.fact_names,
                              "description": "Which fact this is"},
                     "value": {"type": "string",
-                              "description": "The value in a plain normalised form, for example 300 for "
-                                             "three hundred rupees, or a day and a time"},
-                    "said_as": {"type": "string", "description": "The other person's own words"},
+                              "description": "The value in a plain normalised form: 3 for three, yes or no, "
+                                             "or a time"},
+                    "said_as": {"type": "string",
+                                "description": "The other person's own words, exactly as they said them"},
                 },
                 "required": ["name", "value", "said_as"],
                 "additionalProperties": False,

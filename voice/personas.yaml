@@ -45,6 +45,18 @@ behaviours:
     # Nothing is dispatched: the phone rings out (backend/calls.py).
     requirements: []
 
+# Simulated blood banks taking a hold call (S6): the same centre, rung again after it said the
+# blood is there. Never drawn for an availability call.
+hold_behaviours:
+  hold_agrees:
+    requirements:
+      - The caller rang earlier today about this blood and you remember it. If they ask you to keep units aside, agree to keep them for {hold_hours} hours, and when asked say what the family must bring.
+      - If they do not give the patient's name, ask for it once.
+  hold_refuses:
+    stock: 0
+    requirements:
+      - The caller rang earlier today about this blood, but the units have just been issued to another patient. Say plainly that you cannot keep any aside now; do not suggest another group.
+
 defaults:
   stock: 3        # units, when there is no live stock hint for the facility
   hold_hours: 2   # LLD 5.3

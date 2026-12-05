@@ -58,16 +58,24 @@ def assign_behaviours(n: int, *, demo_script: bool, rng: random.Random | None = 
     return rng.choices(names, weights=[behaviours[b].get("weight", 1) for b in names], k=n)
 
 
+def _behaviour(name: str) -> dict[str, Any]:
+    """An availability behaviour or a hold behaviour (voice/personas.yaml)."""
+    data = load_personas()
+    found = data["behaviours"].get(name) or (data.get("hold_behaviours") or {}).get(name)
+    if found is None:
+        raise ValueError(f"unknown behaviour {name!r}")
+    return found
+
+
 def build_persona(facility_name: str, need: dict[str, Any], behaviour: str, language: str, *,
                   area: str = "", stock_hint: int | None = None,
                   rng: random.Random | None = None) -> Persona:
     data = load_personas()
-    if behaviour not in data["behaviours"]:
-        raise ValueError(f"unknown behaviour {behaviour!r}")
+    spec = _behaviour(behaviour)
     rng = rng or random.Random()
     defaults = data["defaults"]
     stock = defaults["stock"] if stock_hint is None else max(0, stock_hint)
-    stock = data["behaviours"][behaviour].get("stock", stock)
+    stock = spec.get("stock", stock)
     gender = rng.choice(["female", "male"])
     return Persona(facility_name=facility_name, area=area, language=language, group=str(need["group"]),
                    component=str(need["component"]), stock=stock, hold_hours=defaults["hold_hours"],
@@ -81,7 +89,7 @@ def persona_instructions(persona: Persona) -> str:
     fill = {"stock": persona.stock, "hold_hours": persona.hold_hours,
             "documents": ", ".join(persona.documents), "staff_name": persona.staff_name}
     conduct = [line.format(**fill) for line in data["conduct"]]
-    rules = [line.format(**fill) for line in data["behaviours"][persona.behaviour]["requirements"]]
+    rules = [line.format(**fill) for line in _behaviour(persona.behaviour)["requirements"]]
     language = {"te": "Telugu", "hi": "Hindi", "en": "English"}[persona.language]
     where = f"{persona.facility_name}, {persona.area}" if persona.area else persona.facility_name
     return "\n".join([

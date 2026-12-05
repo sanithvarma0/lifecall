@@ -9,6 +9,8 @@ rules:
   - Use conversational Telugu (వ్యావహారిక భాష), never literary or textbook Telugu (గ్రాంథిక భాష).
   - Sound like someone from Hyderabad, using the everyday words people there actually use.
   - Mix Telugu and English the way people naturally do (Telgish); write English words in English letters. Medical words people say in English (blood, units, packed cells, form, sample) stay in English.
+  - Say blood groups in English, as staff do: O negative, B positive. Never translate negative or positive into Telugu.
+  - End the call with a thanks and then ఉంటాను or ఉంటానండి, never with a thanks alone.
   - Every line needs some Telugu, even a short thank-you or goodbye at the very end. A line of English words only (like "Thank you, bye") sounds as if the call switched to English.
   - Prefer everyday spoken words over formal Telugu vocabulary.
   - Keep sentences short and easy to say.
@@ -20,6 +22,8 @@ rules:
 examples:
   - formal: Thank you, bye.
     natural: సరే అండి, thanks. ఉంటాను.
+  - formal: మీ వద్ద లేనందుకు ధన్యవాదాలు.
+    natural: సరే అండి, చూసినందుకు thanks. ఉంటానండి.
   - formal: దయచేసి కొంత సమయం వేచి ఉండండి.
     natural: పర్వాలేదు, wait చేస్తాను.
   - formal: మీ వద్ద రక్తం అందుబాటులో ఉన్నదా?

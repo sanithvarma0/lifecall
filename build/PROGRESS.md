@@ -2,12 +2,12 @@
 
 _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `BUILD_PLAN.md`; the details behind each item are in `DECISIONS.md`. Item IDs (F1.2, S3.1, …) are for referring to rows in chat._
 
-**Last updated:** Sat 5 Dec 2026, midday · **Latest commit:** `fad9972` (pushed; room-timeout fix and concurrency script not yet committed) · **Tests:** 296 passing; regression 8/8; regression scenarios 7/7; `evals/live_probe.py` for Gemini Live without a phone
+**Last updated:** Sun 6 Dec 2026, 01:10 IST · **Latest commit:** `7edba6b` (S6 not yet committed; commits since `34af072` not pushed) · **Tests:** 318 backend + 6 web passing; regression 13 scenarios (new: asks_back, other_group); 12/13 on the last full run, all 13 ending with a goodbye; one flaky scenario per run (`condition`, `bad_line`); `evals/live_probe.py` for Gemini Live without a phone
 
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
 ## Now
-- ▶️ **Next item:** S6, hold call + SMS. Latency done first (builder): first confirmation 3:26 → 1:44
+- ▶️ **Next item:** S6.7, a real hold call to the builder (with the enquiry-only availability call). S6 works end to end with simulated blood banks; the SMS is sent for real to the builder's phone (r_1205-122301-0b55, Twilio: delivered)
 - **Friday is done** apart from F2.6 (copied with the blocks that need it)
 - **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
 
@@ -26,7 +26,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | M2 | One verified real call | ✅ | — (verified on all 7 real calls) |
 | M3 | Parallel calls, agent-driven (dev: 1 real + 1 simulated; demo: 1 real, then 2) | ✅ | Agent-driven batch verified (r_1205-084208-a572, 2 simulated); real + simulated batch verified in S2 |
 | M4 | Console | ✅ | Live run r_1205-091708-4878 watched end to end in the browser (Listen live not built) |
-| M5 | Hold + SMS | ⬜ | S6 |
+| M5 | Hold + SMS | 🟡 | Works end to end with a simulated blood bank; real SMS delivered to the builder's phone. Left: a real hold call |
 | M6 | Deployed | 🟡 | Started early (U1.1–U1.5); U1.6–U1.11, U2, U5 |
 | M7 | Submitted | ⬜ | U6–U8. Deadline Sun 6 Dec, 20:00 |
 
@@ -122,7 +122,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | # | Item | Status | Notes |
 |---|---|---|---|
 | S3.1 | `agent/coordinator.py` (ADK) | ✅ | `LlmAgent` on Gemini 3.8 Flash (Vertex, global), Runner + InMemorySessionService; instruction as requirements |
-| S3.2 | The 7 tools | 🟡 | `agent/tools.py`: find_facilities, fetch_stock_hints, rank_facilities, place_calls_batch, wait_for_results. request_hold and notify_requester come with S6; the map is not a tool (LLD 6) |
+| S3.2 | The 7 tools | ✅ | `agent/tools.py`: find_facilities, fetch_stock_hints, rank_facilities, place_calls_batch, wait_for_results, request_hold, notify_requester; the map is not a tool (LLD 6) |
 | S3.3 | `agent.step` events | ✅ | Before/after tool callbacks; printed now, to the console with S4 |
 | S3.4 | `intake.py`: voice request → `ParsedRequest` | ✅ | `backend/intake.py`: text or audio straight to Gemini (structured output), code checks, Places geocoding; missing fields listed, never guessed (e.g. "platelets" without SDP/RDP) |
 | S3.5 | Go/no-go at hour 8: fixed tool order if M3 isn't reached | ✅ | Not needed: the agent ran the tools in order on its own |
@@ -148,12 +148,13 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 ### S6 Hold + SMS → M5
 | # | Item | Status | Notes |
 |---|---|---|---|
-| S6.1 | `hold_request` call type | 🟡 | In `kinds.yaml`; not yet used on a call |
-| S6.2 | `POST /hold` approval | ⬜ | |
-| S6.3 | `request_hold` tool | ⬜ | |
-| S6.4 | `notify_requester` + `can_message` | ⬜ | Never cut |
-| S6.5 | Twilio India SMS permission | ⬜ | |
-| S6.6 | Hand-off screen with SMS preview | ⬜ | |
+| S6.1 | `hold_request` call type | ✅ | Used on simulated calls; `can_dial` counts each kind of call on its own; simulated hold behaviours `hold_agrees` / `hold_refuses`. The availability call is now an enquiry only: available, units, documents; it never asks about holds (builder, after real call r_1205-175132-8701) |
+| S6.2 | `POST /hold` approval | ✅ | `POST /api/requests/{id}/hold`: centre must have confirmed on a call; patient's name only with consent; family's number only if shared; resumes the same ADK session |
+| S6.3 | `request_hold` tool | ✅ | Refuses without approval; same mode as the earlier call; retried once on no answer; `hold.status` events |
+| S6.4 | `notify_requester` + `can_message` | ✅ | SMS text built in code from verified facts; test mode only, builder's phone only, 2 per request, audited. Sending switched on 5 Dec (`messages.sms_enabled: true`); with it off the SMS is a console preview. Wording simplified after the first real SMS: "For your request: … kept aside for <patient> at <centre> … Give this name at the counter." |
+| S6.5 | Twilio India SMS permission | ✅ | 5 Dec, with the builder's OK: r_1205-122301-0b55 sent one SMS from the US Twilio number to the builder's phone; Twilio status `delivered`, 3 segments (the map link makes it long). DLT did not block it |
+| S6.6 | Hand-off screen with SMS preview | ✅ | Results panel: Request a hold → form (name + consent, phone + share, send without hold) → hold status, hold call tile, SMS card |
+| S6.7 | A real hold call to the builder | 🟡 | Call review (6 Dec, 00:30): every call left the phone connected in silence ~14 s after the goodbye; fixed (line closed first): 1.5–2.0 s on the VM. Closing line: rule and style examples, plus code: if the closing line has no goodbye word (`backend/lang/goodbye.yaml`), one goodbye is asked for before hanging up. Next 4 simulated calls all closed "…thanks. ఉంటానండి." by themselves; the safety net has not yet fired on a live call. Units quoted "5 units" now match "ఫైవ్ యూనిట్స్" / "5 యూనిట్స్" (`backend/lang/loanwords.yaml`). Earlier: two real availability calls to the builder (5 Dec): r_1205-174714-f8d4 Omega, not available, verified; r_1205-175132-8701 Medicover, available 2 units, verified. That call asked the bank to keep units aside and re-asked availability, so the availability call became enquiry-only before the hold call was tried. Hold call itself still to run |
 
 ### S7 Cost and latency
 | # | Item | Status | Notes |
@@ -166,7 +167,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 ### S8 Evals
 | # | Item | Status | Notes |
 |---|---|---|---|
-| S8.1 | Scenarios: 6 behaviours × te/hi/en | 🟡 | Started early: `evals/regression.py`, 7 scenarios from the 4 Dec calls, Gemini-judged checks |
+| S8.1 | Scenarios: 6 behaviours × te/hi/en | 🟡 | `evals/regression.py`: 11 scenarios (8 availability, 1 hold offered, 2 hold calls), Gemini-judged checks; hold scenarios use the live worker's own `call_record` |
 | S8.2 | Checks: no price talk, never claims to be human, says AI when asked, facts verified | ⬜ | |
 | S8.3 | Fix failures | ⬜ | |
 

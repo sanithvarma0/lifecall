@@ -29,11 +29,13 @@ def test_both_call_types_load_and_are_phone_calls() -> None:
     assert all(kind.channel == "phone" for kind in kinds.values())
 
 
-def test_availability_call_asks_for_stock_units_and_hold() -> None:
+def test_availability_call_asks_for_stock_and_units_only() -> None:
+    """Builder's decision (5 Dec): the availability call is an enquiry only; holds are the hold call's job."""
     kind = get_kind("blood_bank_availability")
     required = [f.name for f in kind.facts if f.required]
-    assert required == ["available", "units", "hold_possible"]
-    assert {"hold_until", "documents", "contact_person", "charges_mentioned"} <= {f.name for f in kind.facts}
+    assert required == ["available", "units"]
+    assert {"documents", "contact_person", "charges_mentioned"} <= {f.name for f in kind.facts}
+    assert not {"hold_possible", "hold_until"} & {f.name for f in kind.facts}
 
 
 def test_calls_never_claim_to_be_human_and_say_ai_when_asked() -> None:
@@ -58,7 +60,7 @@ def test_offered_another_group_it_does_not_judge_whether_it_would_work() -> None
     """Audition call 2 (4 Dec): offered AB, the agent said other groups 'won't work', a medical claim."""
     for name in ("blood_bank_availability", "hold_request"):
         rules = " ".join(get_kind(name).rules)
-        assert "do not say whether it would work" in rules and "the doctor asked for this one" in rules
+        assert "do not say whether it would work" in rules and "the requirement is for this one only" in rules
 
 
 def test_sent_elsewhere_it_notes_the_place_and_never_offers_to_dial() -> None:
@@ -115,7 +117,8 @@ def test_asked_for_patient_details_it_calls_itself_an_enquiry_and_moves_on() -> 
     """Builder's decision after the first real call (4 Dec): three refusals in a row blocked it."""
     rules = " ".join(get_kind("blood_bank_availability").rules)
     assert "enquiry call" in rules and "call back to confirm" in rules and "do not keep refusing" in rules
-    assert "Ask about keeping units aside only after they say it is available" in rules
+    assert "never ask again whether it is available" in rules
+    assert "Never ask them to keep units aside, and never ask whether they would" in rules
 
 
 def test_each_call_type_has_its_own_outcomes() -> None:
@@ -156,7 +159,7 @@ def test_telugu_call_gets_the_telugu_and_hindi_style_guides() -> None:
 
 def test_status_note_lists_what_is_missing() -> None:
     note = status_note(availability_record(), {"available"}, seconds_elapsed=30)
-    assert "Still to find out: units, hold_possible." in note
+    assert "Still to find out: units." in note
     assert "never to be read aloud" in note
 
 

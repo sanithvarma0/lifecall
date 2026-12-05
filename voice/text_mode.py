@@ -26,6 +26,7 @@ from typing import Any
 from backend.llm import Gemini
 from backend.models import ConversationRecord, EventType, Language
 from backend.settings import Settings, get_settings
+from backend.text_match import says_goodbye
 from voice.engine.kinds import build_record
 from voice.engine.opening_check import check_opening
 from voice.engine.prompt import CUES, build_instructions
@@ -234,6 +235,28 @@ class TextConversation:
             # was refused and it may need to correct itself.
             if spoken and not refused:
                 break
+        if self.state.ended and not spoken:
+            # Ended without a word: ask for the goodbye, as the live worker does (CUES goodbye_now),
+            # so text evals see the same closing a phone call would.
+            message = self.client.stream_turn(
+                model=self.model, tools=[],
+                messages=[{"role": "system", "content": self.instructions}, *self.history, *turn,
+                          {"role": "system", "content": CUES["goodbye_now"]}])
+            goodbye = clean_for_speech(keep_final_draft(strip_leaked_tool_text(message.content or "")))
+            if goodbye:
+                spoken.append(goodbye)
+                turn.append({"role": "assistant", "content": goodbye})
+        elif self.state.ended and not says_goodbye(spoken[-1]):
+            # The closing line had no goodbye: ask for the goodbye alone, as the live worker does
+            # before hanging up (CUES goodbye_word).
+            message = self.client.stream_turn(
+                model=self.model, tools=[],
+                messages=[{"role": "system", "content": self.instructions}, *self.history, *turn,
+                          {"role": "system", "content": CUES["goodbye_word"]}])
+            goodbye = clean_for_speech(keep_final_draft(strip_leaked_tool_text(message.content or "")))
+            if goodbye:
+                spoken.append(goodbye)
+                turn.append({"role": "assistant", "content": goodbye})
         self.history.extend(turn)
 
         text = drop_repeated_question(" ".join(spoken), self.last_agent_text)

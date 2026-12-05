@@ -113,3 +113,110 @@ def test_an_unanswered_question_holds_the_call_open() -> None:
     assert not ending.question_unanswered(0.0)                           # after the wait, it no longer holds
     ending.person_spoke()
     assert not ending.question_unanswered(8.0)
+
+def _hold_agent():
+    from backend.models import Language
+    from backend.settings import get_settings
+    from voice.engine.kinds import build_record
+    from voice.engine.state import ConversationState
+    from voice.worker import CallLog, LiveCallAgent
+
+    settings = get_settings()
+    record = build_record("hold_request", Language.TELUGU, time_cap_seconds=180, wrap_up_at_seconds=150,
+                          shareable={"blood group": "O negative", "component": "packed red blood cells"})
+    state = ConversationState(record, emit=lambda *a: None)
+    ending = CallEnding()
+    timings = settings.turn_taking.live.model_copy(update={"goodbye_wait_s": TICK, "end_max_wait_s": TICK})
+    return LiveCallAgent(state, "", CallLog("c_test", {}), ending, timings), state, ending
+
+
+def test_a_hold_call_is_offered_the_hold_outcomes_and_facts() -> None:
+    """Call d179 (5 Dec): typed-in tool descriptions offered a hold call the availability outcomes."""
+    agent, _, _ = _hold_agent()
+    schemas = {t.info.name: t.info.raw_schema for t in agent.tools}
+    assert set(schemas) == {"record_fact", "set_outcome", "mark_do_not_call", "end_conversation"}
+    outcomes = schemas["set_outcome"]["parameters"]["properties"]["outcome"]["enum"]
+    assert "hold_confirmed" in outcomes and "available" not in outcomes
+    assert "units_held" in schemas["record_fact"]["parameters"]["properties"]["name"]["enum"]
+    assert "additionalProperties" not in str(schemas)
+
+
+def test_an_end_refused_for_a_missing_outcome_happens_once_the_outcome_is_set() -> None:
+    """Call d179 (5 Dec): goodbye said, end refused (no outcome), outcome set later, line left open."""
+    agent, state, ending = _hold_agent()
+
+    async def run() -> str:
+        ending.last_agent_line, ending.last_agent_line_at = "ok, bye", time.monotonic()  # the goodbye was said
+        ending.hung_up.set()
+        refused = await agent._tool("end_conversation", {"reason": "hold confirmed"})
+        assert refused.startswith("Refused: call set_outcome first") and agent.pending_end
+        state.person_said("yes, two units for two hours, keep aside")
+        return await agent._tool("set_outcome", {"outcome": "hold_confirmed"})
+
+    result = asyncio.run(run())
+    assert result.startswith("Ending the conversation") and ending.accepted.is_set()
+    assert agent.end_reason == "hold confirmed" and agent.pending_end is None
+
+
+def test_transcript_markers_are_not_lines() -> None:
+    """Call f1db (5 Dec): Gemini Live's transcript held "<no speech>{pause}", which was never spoken."""
+    from voice.engine.speech_text import strip_transcript_markers
+    assert strip_transcript_markers("<no speech>{pause}") == ""
+    assert strip_transcript_markers("ok {pause} then") == "ok then"
+
+
+# --- hanging up: the line first, then the model session (5 Dec: ~13 s of dead air on every call) ---
+
+def test_the_line_closes_before_the_model_session_and_a_slow_close_does_not_hold_it() -> None:
+    from voice.worker import close_call
+    order: list[str] = []
+
+    async def delete_room() -> None:
+        order.append("line closed")
+
+    async def slow_session_close() -> None:
+        order.append("session closing")
+        await asyncio.sleep(10)  # Gemini's close waited on a cut reply
+
+    ending = CallEnding()
+
+    async def run() -> float:
+        start = time.monotonic()
+        await close_call(delete_room, slow_session_close, ending, last_words_s=TICK, session_close_s=TICK * 3)
+        return time.monotonic() - start
+
+    took = asyncio.run(run())
+    assert order == ["line closed", "session closing"]
+    assert ending.hung_up.is_set() and took < 1.0
+
+
+# --- after a tool result, the code says whether the agent has already replied (call f177, 5 Dec) ---
+
+def test_a_tool_result_says_already_replying_once_the_agent_has_begun_and_is_never_held_back() -> None:
+    from voice.engine.prompt import CUES
+    agent, state, ending = _hold_agent()
+    state.person_said("yes, we can keep two units")
+    ending.person_stopped_at = time.monotonic() - 1.0  # apart by more than a Windows clock tick
+
+    async def record() -> tuple[str, float]:
+        start = time.monotonic()
+        result = await agent._tool("record_fact", {"name": "units_held", "value": "2", "said_as": "two units"})
+        return result, time.monotonic() - start
+
+    waiting, took = asyncio.run(record())
+    assert waiting.startswith("Recorded") and waiting.endswith(CUES["after_tool"]) and took < 0.5
+    ending.agent_started_at = time.monotonic()  # the agent began speaking after they stopped
+    speaking, _ = asyncio.run(record())
+    assert speaking.endswith(CUES["already_replied"])
+
+
+def test_a_goodbye_is_asked_for_once_when_the_closing_line_has_none() -> None:
+    ending = CallEnding()
+    assert not ending.needs_goodbye_word()  # nothing said yet
+    ending.agent_said("సరే అండి, డాక్టర్ రిక్విజిషన్ ఫామ్ తీసుకొని రమ్మన్నారు కదా. థాంక్స్ అండి.")
+    assert ending.needs_goodbye_word()
+    ending.goodbye_word_asked = True
+    assert not ending.needs_goodbye_word()  # only once
+    said_it = CallEnding()
+    said_it.agent_said("సరే అండి, చూసినందుకు thanks. ఉంటానండి.")
+    assert not said_it.needs_goodbye_word()

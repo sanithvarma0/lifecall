@@ -57,13 +57,34 @@ def start_agent_run(app: FastAPI, request_id: str, need: dict[str, Any], body: A
     task.add_done_callback(lambda _: app.state.runs.pop(request_id, None))
 
 
+def resume_agent_run(app: FastAPI, request_id: str) -> None:
+    """Resume the request's agent session after a hold approval, in the background."""
+    from agent.coordinator import resume_for_hold
+    from agent.tools import RUNS
+
+    run = RUNS[request_id]
+
+    async def go() -> None:
+        try:
+            await resume_for_hold(run)
+        except Exception as exc:  # noqa: BLE001  (shown in the console, not swallowed)
+            log.exception("hold run %s failed", request_id)
+            run.on_event("hold.status", {"status": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]})
+
+    task = asyncio.get_running_loop().create_task(go())
+    app.state.runs[request_id] = task
+    task.add_done_callback(lambda _: app.state.runs.pop(request_id, None))
+
+
 def create_app(settings: Settings | None = None, event_store: EventStore | None = None,
-               start_run: Callable[..., None] | None = None) -> FastAPI:
+               start_run: Callable[..., None] | None = None,
+               resume_run: Callable[..., None] | None = None) -> FastAPI:
     settings = settings or get_settings()
     app = FastAPI(title="LifeCall")
     app.state.settings = settings
     app.state.bus = EventBus(event_store or FirestoreEvents())
     app.state.start_run = start_run or start_agent_run
+    app.state.resume_run = resume_run or resume_agent_run
     app.state.runs = {}  # request_id -> running agent task (strong references)
     app.include_router(events.router)
     app.include_router(api.router)

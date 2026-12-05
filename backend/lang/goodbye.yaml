@@ -1,0 +1,35 @@
+# The words people end a phone call with, in the app's languages. Used by
+# backend/text_match.py `says_goodbye`: if the agent's closing line has none of them, the call
+# worker asks for one short goodbye before hanging up (Omega call, 5 Dec: it ended on "మీ దగ్గర
+# లేనందుకు థాంక్స్ అండి", and a simulated call ended on "…థాంక్స్ అండి." with no goodbye).
+# Language data, not code: add spellings here. Whole words only, compared after text_match's
+# normalising; a phrase is written with spaces. "ఉంటాయి" (they will be) must not be added.
+
+whole:
+  # Telugu
+  - ఉంటాను
+  - ఉంటానండి
+  - ఉంటానండీ
+  - ఉంటా
+  - ఉంటామండి
+  - ఉంటాము
+  - ఉంటాం
+  - సెలవు
+  - బై
+  - untanu
+  - untanandi
+  # Hindi
+  - नमस्ते
+  - नमस्कार
+  - बाय
+  - अलविदा
+  - रखता हूं
+  - रखती हूं
+  - रखते हैं
+  - चलता हूं
+  - चलती हूं
+  - namaste
+  # English
+  - bye
+  - goodbye
+  - take care

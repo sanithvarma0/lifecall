@@ -43,11 +43,12 @@ except Exception as exc:  # noqa: BLE001  (calls still work unfiltered, as in Se
 
 from backend.models import SETTLED, ConversationRecord, Language
 from backend.settings import ROOT, LiveCallTimings, Settings, get_settings
+from backend.text_match import says_goodbye
 from voice.engine.kinds import build_record
 from voice.engine.prompt import CUES, build_instructions
-from voice.engine.speech_text import last_question, normalise_transcript
+from voice.engine.speech_text import last_question, normalise_transcript, strip_transcript_markers
 from voice.engine.state import ConversationState
-from voice.engine.tools import call_tool
+from voice.engine.tools import call_tool, tool_specs
 
 log = logging.getLogger("lifecall.worker")
 
@@ -129,6 +130,20 @@ def call_record(settings: Settings, meta: dict[str, Any]) -> ConversationRecord:
     facility = meta.get("facility") or {}
     if facility.get("name"):
         shareable["blood bank being called"] = facility["name"]
+    hold = meta.get("hold")
+    if hold:
+        # A hold call (LLD 5.1): the patient's name only with the family's consent, the family's
+        # number only if the coordinator ticked "share number"; never otherwise.
+        shareable["units to keep aside"] = str(hold["units"])
+        earlier = hold.get("earlier") or {}
+        if earlier.get("time"):
+            shareable["when you called earlier today"] = earlier["time"]
+        if earlier.get("person"):
+            shareable["person spoken to on the earlier call"] = earlier["person"]
+        if hold.get("requester_name"):
+            shareable["patient's name"] = hold["requester_name"]
+        if hold.get("requester_phone"):
+            shareable["family's phone number"] = hold["requester_phone"]
     return build_record(meta.get("kind", "blood_bank_availability"), Language(meta.get("language", "te")),
                         time_cap_seconds=int(meta.get("time_cap_s", settings.calls.time_cap_s)),
                         wrap_up_at_seconds=settings.calls.wrap_up_s, shareable=shareable)
@@ -152,6 +167,13 @@ class CallEnding:
         self.settled = False
         self.on_accepted: Any = None
         self.on_settled_hook: Any = None
+        self.goodbye_word_asked = False
+
+    def needs_goodbye_word(self) -> bool:
+        """Whether the agent's last line, about to be its last on the call, has no phone goodbye
+        in it (backend/lang/goodbye.yaml), and one has not been asked for yet. The Omega call
+        (5 Dec) ended on "మీ దగ్గర లేనందుకు థాంక్స్ అండి" and the line went quiet."""
+        return bool(self.last_agent_line) and not self.goodbye_word_asked and not says_goodbye(self.last_agent_line)
 
     def on_end(self) -> None:
         self.accepted.set()
@@ -207,6 +229,26 @@ class CallEnding:
         return self.goodbye_given()
 
 
+async def close_call(delete_room: Any, close_session: Any, ending: CallEnding, *, last_words_s: float,
+                     session_close_s: float) -> None:
+    """Hang up: let the last words reach the phone, close the line, then close the model session.
+
+    The line goes first. Closing the Gemini session first kept the phone connected in silence for
+    about 13 s on every call (5 Dec, 4 real and ~20 simulated calls: the close waited 5 s on a cut
+    reply, then more), and a tester said "ఇంకా…" into the dead air. Once the room is gone nothing
+    the model says can reach the phone, so the held end_conversation result is released after."""
+    await asyncio.sleep(last_words_s)
+    try:
+        await delete_room()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Could not close room: %s", exc)
+    try:
+        await asyncio.wait_for(close_session(), timeout=session_close_s)
+    except Exception as exc:  # noqa: BLE001  (TimeoutError included: the line is already closed)
+        log.warning("Session close: %s", type(exc).__name__)
+    ending.hung_up.set()
+
+
 class OpeningGuard:
     """Keeps the call to one opening. The opening phase lasts until the other side speaks
     after the agent's first speech; any second speech created in it is a second opening."""
@@ -220,17 +262,45 @@ class OpeningGuard:
             self.still_opening = False
 
 
+def kind_tools(agent: "LiveCallAgent", state: ConversationState) -> list[Any]:
+    """The call type's tools, with the same schemas the text conversation uses (voice/engine/tools.py):
+    each call type's own facts and outcomes. Typed-in tool descriptions offered a hold call the
+    availability outcomes (call d179, 5 Dec: it set "available", was refused, and never hung up)."""
+    tools = []
+    for spec in tool_specs(state):
+        fn = spec["function"]
+        tools.append(_live_tool(agent, fn["name"], fn["description"], _plain_schema(fn["parameters"])))
+    return tools
+
+
+def _plain_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """The JSON schema without the OpenAI-only keys Gemini Live does not take."""
+    return {k: (_plain_schema(v) if isinstance(v, dict) else v) for k, v in schema.items()
+            if k not in ("additionalProperties", "strict")}
+
+
+def _live_tool(agent: "LiveCallAgent", name: str, description: str, parameters: dict[str, Any]) -> Any:
+    async def handler(raw_arguments: dict[str, object], context: RunContext) -> str:
+        return await agent._tool(name, dict(raw_arguments))
+
+    return function_tool(handler, raw_schema={"name": name, "description": description, "parameters": parameters})
+
+
 class LiveCallAgent(Agent):
     """Gemini Live speaks and listens; the engine's tools record what is found out."""
 
     def __init__(self, state: ConversationState, instructions: str, call_log: CallLog, ending: "CallEnding",
                  timings: LiveCallTimings):
-        super().__init__(instructions=instructions)
+        super().__init__(instructions=instructions, tools=kind_tools(self, state))
         self.state = state
         self.call_log = call_log
         self.ending = ending
         self.timings = timings
         self.end_reason: str | None = None  # set once end_conversation is accepted
+        # An end_conversation refused only because no outcome was set yet; the call ends as soon
+        # as the outcome comes (call d179, 5 Dec: it said goodbye, set the outcome late, and the
+        # line stayed open to the time cap).
+        self.pending_end: str | None = None
 
     async def _tool(self, name: str, arguments: dict[str, Any]) -> str:
         if name == "end_conversation" and self.ending.question_unanswered(self.timings.unanswered_wait_s):
@@ -249,6 +319,8 @@ class LiveCallAgent(Agent):
             await asyncio.sleep(self.timings.quote_poll_s)
             waited += self.timings.quote_poll_s
             result = call_tool(self.state, name, arguments)
+        if name == "end_conversation" and result.startswith("Refused: call set_outcome first"):
+            self.pending_end = str(arguments.get("reason", "")).strip() or "ended once the outcome was set"
         if (name == "end_conversation" and result.startswith("Refused: they are taking part")
                 and (self.ending.closing_line_given() or self.ending.replied())):
             # Never block the hang-up once the goodbye has been said (call e987, 4 Dec: refused
@@ -274,15 +346,22 @@ class LiveCallAgent(Agent):
                                                "said_as": arguments.get("said_as"), "live": True})
         if ending:
             return await self._end_result(result)
+        if name == "set_outcome" and result.startswith("Outcome set") and self.pending_end:
+            reason, self.pending_end = self.pending_end, None
+            self.call_log.event("end_after_late_outcome")
+            return await self._tool("end_conversation", {"reason": reason})
         if name == "set_outcome" and result.startswith("Outcome set") and self.state.outcome in SETTLED:
             # A settled outcome ends the call even if end_conversation never comes (tease test,
             # 4 Dec: "I've cut the call", but it never did). As with LiveKit's EndCallTool, the
             # tool's answer asks for the goodbye; the worker hangs up after it (CallEnding).
             self.ending.on_settled()
             return f"{result} {CUES['settled']}"
-        # Gemini Live answers every tool result (Vertex AI cannot mark one silent); this note
-        # keeps that answer from being a repeated question.
-        return f"{result} {CUES['after_tool']}"
+        # Gemini Live answers every tool result (Vertex AI cannot mark one silent). When the code can
+        # see the agent has already begun replying this turn, the note says so plainly: call f177
+        # (5 Dec) spoke twice in a row after a record_fact, and the bank cut the second reply off.
+        # Otherwise the general note, sent at once: Gemini often waits for the result before
+        # speaking, and holding it back 1.5 s to check added 1.5 s to the reply (call ae31, 5 Dec).
+        return f"{result} {CUES['already_replied'] if self.ending.replied() else CUES['after_tool']}"
 
     async def _end_result(self, result: str) -> str:
         """What end_conversation returns. Gemini Live answers every tool result, and its
@@ -299,40 +378,6 @@ class LiveCallAgent(Agent):
         self.ending.allow_goodbye.set()
         self.call_log.event("goodbye_requested")
         return f"{result} {CUES['goodbye_now']}"
-
-    @function_tool()
-    async def record_fact(self, context: RunContext, name: str, value: str, said_as: str) -> str:
-        """Record something the other person told you that you were asked to find out.
-
-        Args:
-            name: Which fact this is, one of the facts to find out (for example available, units, hold_possible).
-            value: The value in a plain normalised form, for example 3 for three units, yes or no, or a time.
-            said_as: The other person's own words, exactly as they said them.
-        """
-        return await self._tool("record_fact", {"name": name, "value": value, "said_as": said_as})
-
-    @function_tool()
-    async def set_outcome(self, context: RunContext, outcome: str) -> str:
-        """Record how this call has turned out, as soon as you know.
-
-        Args:
-            outcome: One of available, not_available, call_back_later, wrong_number, declined, no_answer.
-        """
-        return await self._tool("set_outcome", {"outcome": outcome})
-
-    @function_tool()
-    async def mark_do_not_call(self, context: RunContext) -> str:
-        """Use only when they ask not to be called again."""
-        return await self._tool("mark_do_not_call", {})
-
-    @function_tool()
-    async def end_conversation(self, context: RunContext, reason: str) -> str:
-        """End the call, after you have said a short goodbye.
-
-        Args:
-            reason: Why the call is ending.
-        """
-        return await self._tool("end_conversation", {"reason": reason})
 
 
 def noise_filter(settings: Settings, on_phone: bool, meta: dict[str, Any]) -> tuple[Any, str]:
@@ -482,25 +527,45 @@ async def entrypoint(ctx: JobContext) -> None:
 
     hanging_up = asyncio.Event()
 
-    async def hang_up(reason: str) -> None:
+    async def delete_room() -> None:
+        await ctx.api.room.delete_room(api.DeleteRoomRequest(room=ctx.room.name))
+
+    async def say_goodbye_word() -> None:
+        # Gemini Live often ends the call in the same moment they answer, and its closing line is
+        # then its own choice of words: a rule did not stop "…థాంక్స్ అండి." with no goodbye
+        # (2 simulated calls, 6 Dec). Ask for the goodbye alone, let that one speech through,
+        # and wait for it to finish; if none comes in time, hang up anyway.
+        ending.goodbye_word_asked = True
+        call_log.event("goodbye_word_requested")
+        ending.allow_goodbye.set()
+        try:
+            session.generate_reply(instructions=CUES["goodbye_word"])
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Goodbye request: %s", exc)
+            ending.allow_goodbye.clear()
+            return
+        deadline = time.monotonic() + timings.goodbye_word_wait_s
+        spoke = False
+        while time.monotonic() < deadline:
+            if session.agent_state == "speaking":
+                spoke = True
+            elif spoke:
+                break
+            await asyncio.sleep(0.1)
+        ending.allow_goodbye.clear()
+        call_log.event("goodbye_word_spoken" if spoke else "goodbye_word_missing")
+
+    async def hang_up(reason: str, *, goodbye: bool = True) -> None:
         if hanging_up.is_set():
             return
         hanging_up.set()
         if not state.ended:
             state.end(reason)
+        if goodbye and ending.needs_goodbye_word():
+            await say_goodbye_word()
         call_log.event("hang_up", reason=reason)
-        await asyncio.sleep(timings.last_words_s)  # let the last words leave the line
-        try:
-            await session.aclose()
-        except Exception as exc:  # noqa: BLE001
-            log.warning("Session close: %s", exc)
-        # Only now release a held end_conversation result: released earlier, Gemini answered
-        # it at once (re-test, 4 Dec; the answer was cut, but should not exist at all).
-        ending.hung_up.set()
-        try:
-            await ctx.api.room.delete_room(api.DeleteRoomRequest(room=ctx.room.name))
-        except Exception as exc:  # noqa: BLE001
-            log.warning("Could not close room: %s", exc)
+        await close_call(delete_room, session.aclose, ending, last_words_s=timings.last_words_s,
+                         session_close_s=timings.session_close_s)
 
     async def hang_up_after_goodbye() -> None:
         # Gemini Live can send end_conversation after the goodbye has finished playing
@@ -597,7 +662,7 @@ async def entrypoint(ctx: JobContext) -> None:
     def _item(ev: Any) -> None:
         item = getattr(ev, "item", None)
         if getattr(item, "role", None) == "assistant" and (
-                text := normalise_transcript((item.text_content or "").strip())):
+                text := strip_transcript_markers(normalise_transcript((item.text_content or "").strip()))):
             call_log.line("agent", text)
             log.info("AGENT: %s", text)
             ending.agent_said(text)
@@ -639,7 +704,7 @@ async def entrypoint(ctx: JobContext) -> None:
     async def enforce_time_cap() -> None:
         await asyncio.sleep(max(0.0, record.time_cap_seconds - state.seconds_elapsed))
         if not hanging_up.is_set():
-            await hang_up("time cap reached")
+            await hang_up("time cap reached", goodbye=False)
 
     log.info("Voice: %s", voice)
     filter_, filter_name = noise_filter(settings, on_phone, meta)
