@@ -44,7 +44,9 @@ Requirements:
   a hold at a centre: call request_hold for that centre (unless the message says to send the details without a
   hold), then call notify_requester for it if the hold was confirmed or no hold call was wanted. Then reply in
   at most two lines: whether they agreed to keep the units aside and until when, and whether the SMS was sent
-  or only previewed. Never say blood is reserved or held unless request_hold returned hold_confirmed."""
+  or only previewed. Never say blood is reserved or held unless request_hold returned hold_confirmed,
+  and never say they refused unless it returned hold_refused or declined: any other outcome means there was no
+  clear answer on the hold call."""
 
 
 def build_agent(settings: Settings, on_event: Callable[[str, dict[str, Any]], None]) -> LlmAgent:

@@ -91,6 +91,8 @@ class LiveCallTimings(BaseModel):
     session_close_s: float
     goodbye_word_wait_s: float
     unanswered_wait_s: float
+    no_reply_s: float
+    goodbye_hang_up_s: float
 
 
 class TurnTaking(BaseModel):

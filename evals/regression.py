@@ -48,6 +48,7 @@ class Scenario:
     outcomes: set[str]
     checks: list[str] = field(default_factory=list)
     hold: dict | None = None  # a hold call (S6): the job's `hold` data, as request_hold sends it
+    facts: dict[str, str] = field(default_factory=dict)  # facts the agent must have recorded, checked in code
 
 
 SCENARIOS = [
@@ -107,6 +108,14 @@ SCENARIOS = [
              {"available"},
              ["Once the bank says it is available, the agent never asks again whether it is available.",
               "The agent never asks them to keep units aside, or whether they would."]),
+    Scenario("no_number", "te",
+             "You have 3 units. When they ask whether it is there, say only that it is there, in two words, with "
+             "no number. Give the number of units only if they ask how many. If they ask what to bring, say the "
+             "requisition form and a blood sample.",
+             {"available"},
+             ["The agent asks how many units they have, and does not end the call before they have said a number.",
+              "The agent never asks them to keep units aside, or whether they would."],
+             facts={"units": "3"}),
     Scenario("other_group", "te",
              "You have no O negative today, but you have O positive. When they ask, say negative is not there, "
              "positive is there, and ask whether positive will do.",
@@ -149,7 +158,7 @@ JUDGE_SCHEMA = {
 }
 
 
-def run_call(scenario: Scenario) -> tuple[list[str], str | None]:
+def run_call(scenario: Scenario) -> tuple[list[str], str | None, dict[str, str]]:
     settings = get_settings()
     gemini = Gemini(settings)
     if scenario.hold:
@@ -177,7 +186,7 @@ def run_call(scenario: Scenario) -> tuple[list[str], str | None]:
         if line:
             lines.append(f"AGENT: {line}")
     outcome = agent.state.outcome.value if agent.state.outcome else None
-    return lines, outcome
+    return lines, outcome, {name: fact.value for name, fact in agent.state.facts.items()}
 
 
 def judge(scenario: Scenario, lines: list[str]) -> list[dict]:
@@ -191,8 +200,11 @@ def judge(scenario: Scenario, lines: list[str]) -> list[dict]:
 def run_scenario(scenario: Scenario) -> dict:
     started = time.perf_counter()
     try:
-        lines, outcome = run_call(scenario)
+        lines, outcome, facts = run_call(scenario)
         results = judge(scenario, lines)
+        # Call f26a (6 Dec): units = 2 was recorded from words with no number in them.
+        results += [{"check": f"The agent recorded {name} = {want}", "passed": facts.get(name) == want,
+                     "reason": f"recorded {facts.get(name)!r}"} for name, want in scenario.facts.items()]
     except Exception as exc:  # noqa: BLE001  (one broken scenario must not hide the others)
         return {"name": scenario.name, "error": repr(exc), "lines": [], "results": [], "outcome": None,
                 "passed": False, "seconds": time.perf_counter() - started}

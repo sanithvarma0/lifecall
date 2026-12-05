@@ -115,6 +115,10 @@ CUES = {
     "already_replied": "This note is for you only. You are already replying to them, so do not start another "
                        "reply: say nothing more until they speak.",
     "after_goodbye": "You have already said goodbye. Say nothing more.",
+    # Asked for by code when they have spoken and no reply has begun for a while (hold call 1623,
+    # 6 Dec: the line went quiet for 40 s while the tester kept talking).
+    "no_reply": "This note is for you only. They are waiting for your reply. Reply to them now; if you did "
+                "not catch what they said, say so briefly and ask them to say it again.",
     # Asked for by code when the closing line had no goodbye word (backend/lang/goodbye.yaml).
     "goodbye_word": "Your last line had no goodbye. Say only the short goodbye people say at the "
                     "end of a phone call, in the language you are speaking with them: two or three words, "

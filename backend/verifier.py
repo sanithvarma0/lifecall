@@ -6,8 +6,9 @@ Two steps:
   2. Code decides what is confirmed. The model's view never confirms anything: a fact is
      confirmed only if its line is the other side's, its quote is in that line, and its
      value agrees with the quote (numbers, times, yes/no). An outcome stands only if the
-     fact it needs (`outcome_needs` in voice/kinds.yaml) is confirmed; otherwise it
-     becomes `unclear`.
+     fact it needs (`outcome_needs` in voice/kinds.yaml) is confirmed, or, for an outcome no
+     fact backs (call back later, wrong number, declined), if their quoted words for it are in
+     their line; otherwise it becomes `unclear`.
 
 Nothing here names a fact or a language: fact checks come from each fact's `check` in
 voice/kinds.yaml, and the words for numbers and "no" from backend/lang/*.yaml.
@@ -23,10 +24,11 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from backend.fact_check import NO, YES, check_value, hours  # noqa: F401  (hours: tests import it from here)
 from backend.llm import Gemini
 from backend.models import CallOutcome, FactSpec, Language, Outcome, VerifiedFact, outcome_meanings
 from backend.settings import Settings, get_settings
-from backend.text_match import negated, numbers_in, quote_in_line
+from backend.text_match import quote_in_line
 from voice.engine.kinds import Kind, get_kind
 
 INSTRUCTIONS = """You check a phone call that an AI assistant made to a blood bank or hospital.
@@ -35,6 +37,9 @@ numbered transcript. Lines marked "agent" are the assistant; lines marked "other
 
 Report what the OTHER side actually said:
 - outcome: the one outcome that fits what they said, by the meanings given.
+- outcome_quote and outcome_line_no: for call_back_later, wrong_number or declined, their exact
+  words that say so, copied from one "other" line, and that line's number. For any other outcome,
+  "" and 0. If they said nothing that shows it, do not choose that outcome.
 - facts: each fact they stated. For each, give:
   - value: "yes" or "no" for yes/no facts; digits for numbers (for example "2"); for times, the
     time as they gave it (for example "4 pm", "16:00" or "2 hours"); otherwise a short plain value in English (the quote keeps their own words).
@@ -46,10 +51,7 @@ Report what the OTHER side actually said:
 - language: the language the other side mostly spoke (te, hi or en).
 The facts the assistant recorded during the call are listed too; they may be wrong."""
 
-YES = {"yes", "y", "true"}
-NO = {"no", "n", "false"}
 PLACEHOLDER = re.compile(r"^<no\b")  # "<no content>", "<no speech>": not words anyone said
-_HOUR = re.compile(r"(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?", re.IGNORECASE)
 
 
 # --- transcript ------------------------------------------------------------------
@@ -67,45 +69,12 @@ def numbered(lines: list[dict[str, Any]]) -> str:
 
 # --- code checks (LLD 9.2) -----------------------------------------------------------
 
-def hours(value: str) -> set[int]:
-    """The hour a time value names, in 12- and 24-hour form: "4 pm" and "16:00" -> {4, 16}."""
-    match = _HOUR.search(value)
-    if match:
-        hour = int(match.group(1))
-        if (match.group(3) or "").lower().startswith("p") and hour < 12:
-            hour += 12
-    else:
-        found = numbers_in(value)
-        if not found:
-            return set()
-        hour = min(found)
-    return {hour, hour % 12, hour % 12 + 12} if hour <= 24 else set()
+# Outcomes no fact backs: each stands only on their own quoted words.
+QUOTED_OUTCOMES = (Outcome.CALL_BACK_LATER, Outcome.WRONG_NUMBER, Outcome.DECLINED)
 
 
-def check_value(spec: FactSpec, value: str, quote: str) -> str:
-    """Why the value does not agree with the quote; empty if it does."""
-    if spec.check == "yes_no":
-        answer = value.strip().lower()
-        if answer in NO:
-            return "" if negated(quote) else "recorded as no, but their words do not say no"
-        if answer in YES:
-            return "recorded as yes, but their words say no" if negated(quote) else ""
-        return "value must be yes or no"
-    if spec.check == "number":
-        wanted = numbers_in(value)
-        if not wanted:
-            return "value is not a number"
-        return "" if wanted & numbers_in(quote) else "the number is not in their words"
-    if spec.check == "time":
-        wanted = hours(value)
-        if not wanted:
-            return "value is not a time"
-        return "" if wanted & numbers_in(quote) else "the time is not in their words"
-    return ""
-
-
-def check_fact(spec: FactSpec, value: str, quote: str, line_no: int, lines: list[dict[str, Any]]) -> str:
-    """Why a proposed fact is not confirmed; empty if it is."""
+def quote_reason(quote: str, line_no: int, lines: list[dict[str, Any]]) -> str:
+    """Why a quote is not the other side's words on that line; empty if it is."""
     if not 1 <= line_no <= len(lines):
         return f"there is no line {line_no}"
     line = lines[line_no - 1]
@@ -113,7 +82,12 @@ def check_fact(spec: FactSpec, value: str, quote: str, line_no: int, lines: list
         return f"line {line_no} is the agent's, not theirs"
     if not quote.strip() or not quote_in_line(quote, line["text"]):
         return f"the quote is not in line {line_no}"
-    return check_value(spec, value, quote)
+    return ""
+
+
+def check_fact(spec: FactSpec, value: str, quote: str, line_no: int, lines: list[dict[str, Any]]) -> str:
+    """Why a proposed fact is not confirmed; empty if it is."""
+    return quote_reason(quote, line_no, lines) or check_value(spec, value, quote)
 
 
 def ground(kind: Kind, proposed: dict[str, Any], lines: list[dict[str, Any]],
@@ -146,6 +120,11 @@ def ground(kind: Kind, proposed: dict[str, Any], lines: list[dict[str, Any]],
     if not any(line["speaker"] == "other" for line in lines):
         outcome = Outcome.NO_ANSWER  # nobody spoke: nothing else can be true
     need = kind.outcome_needs.get(outcome.value)
+    if outcome in QUOTED_OUTCOMES and quote_reason(str(proposed.get("outcome_quote", "")).strip(),
+                                                   int(proposed.get("outcome_line_no") or 0), lines):
+        # Hold call 1623 (6 Dec): the line went quiet, the tester hung up, and "declined" was shown as
+        # "did not agree to keep the units aside", with nothing they said behind it.
+        outcome = Outcome.UNCLEAR
     if need is not None:
         backing = best.get(need.fact)
         wanted = YES if need.value == "yes" else NO
@@ -189,9 +168,11 @@ def schema(kind: Kind) -> dict[str, Any]:
                 },
                 "required": ["name", "value", "quote", "line_no"],
             }},
+            "outcome_quote": {"type": "string"},
+            "outcome_line_no": {"type": "integer"},
             "language": {"type": "string", "enum": [lang.value for lang in Language]},
         },
-        "required": ["outcome", "facts", "language"],
+        "required": ["outcome", "outcome_quote", "outcome_line_no", "facts", "language"],
     }
 
 

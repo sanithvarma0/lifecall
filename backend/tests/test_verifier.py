@@ -138,10 +138,24 @@ def test_not_available_needs_their_no() -> None:
     assert ground(AVAIL, unbacked, lines, "c4", Language.TELUGU).outcome == Outcome.UNCLEAR
 
 
-def test_outcomes_that_need_no_fact_stand_as_given() -> None:
+def test_outcomes_no_fact_backs_stand_on_their_quoted_words() -> None:
     lines = lines_of(("other", "थोड़ा टाइम लगेगा। आप दूसरी बार फिर से कॉल करिए।"))
-    proposed = {"outcome": "call_back_later", "language": "hi", "facts": []}
+    proposed = {"outcome": "call_back_later", "language": "hi", "facts": [],
+                "outcome_quote": "आप दूसरी बार फिर से कॉल करिए", "outcome_line_no": 1}
     assert ground(AVAIL, proposed, lines, "c5", Language.HINDI).outcome == Outcome.CALL_BACK_LATER
+    unquoted = {"outcome": "call_back_later", "language": "hi", "facts": []}
+    assert ground(AVAIL, unquoted, lines, "c5", Language.HINDI).outcome == Outcome.UNCLEAR
+
+
+def test_a_hold_call_that_went_quiet_is_unclear_not_declined() -> None:
+    """Hold call 1623 (6 Dec): they said only "Hello.", the line went quiet and they hung up;
+    "declined" was shown as "did not agree to keep the units aside"."""
+    lines = lines_of(("other", "Hello."), ("agent", "Raju కోసం 2 units పక్కన పెట్టగలరా అండి?"))
+    proposed = {"outcome": "declined", "language": "te", "facts": [], "outcome_quote": "Hello.",
+                "outcome_line_no": 1}
+    assert ground(HOLD, proposed, lines, "c10", Language.TELUGU).outcome == Outcome.DECLINED  # quote is theirs
+    proposed |= {"outcome_quote": "", "outcome_line_no": 0}
+    assert ground(HOLD, proposed, lines, "c10", Language.TELUGU).outcome == Outcome.UNCLEAR
 
 
 def test_a_call_nobody_spoke_on_is_no_answer() -> None:

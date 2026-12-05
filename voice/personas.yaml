@@ -36,6 +36,13 @@ behaviours:
     weight: 1
     requirements:
       - You are very busy. After one exchange, ask them to call back in about half an hour, and end the call.
+  short_answers:
+    weight: 1
+    # Call f26a (6 Dec): the real tester said only "it is there", with no number; the agent
+    # recorded a number anyway and hung up while the next answer was being given.
+    requirements:
+      - Answer honestly from the stock above, but in as few words as you can. When asked whether it is there, say only that it is there, with no number. Say how many units only when asked how many.
+      - When asked what the family must bring, first say "one moment" or the like, pause, then give it.
   switch_to_hindi:
     weight: 1
     requirements:

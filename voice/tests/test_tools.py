@@ -107,3 +107,51 @@ def test_a_refused_quote_shows_their_latest_words_to_copy() -> None:
     assert '"hello" | "only one yoonit is there"' in refused and "exactly as written there" in refused
     recorded = call_tool(state, "record_fact", {"name": "units", "value": "1", "said_as": "only one yoonit is there"})
     assert recorded.startswith("Recorded units")
+
+# Call f26a (6 Dec), as it happened: the bank said only "they are there" (Telugu, no number).
+THERE_ARE = "\u0c09\u0c28\u0c4d\u0c28\u0c3e\u0c2f\u0c02\u0c21\u0c3f."          # "unnayandi."
+NONE_LEFT = "\u0c32\u0c47\u0c35\u0c02\u0c21\u0c3f"                              # "levandi"
+FIVE_UNITS = "\u0c10\u0c26\u0c41 \u0c2f\u0c42\u0c28\u0c3f\u0c1f\u0c4d\u0c38\u0c4d \u0c09\u0c28\u0c4d\u0c28\u0c3e\u0c2f\u0c3f"
+
+
+def test_a_number_their_words_do_not_state_is_refused_and_the_agent_told_to_ask() -> None:
+    """Call f26a: units = 2 quoting "unnayandi" was accepted, the tool said every fact was found,
+    and the agent hung up while the bank was answering."""
+    state, _ = make_state()
+    state.person_said(THERE_ARE)
+    available = call_tool(state, "record_fact", {"name": "available", "value": "yes", "said_as": THERE_ARE})
+    assert available.startswith("Recorded available")
+    refused = call_tool(state, "record_fact", {"name": "units", "value": "2", "said_as": THERE_ARE})
+    assert refused.startswith("Refused: the number is not in their words")
+    assert not refused.startswith("Refused: the other person has not said that")  # the worker must not keep retrying it
+    assert "ask them" in refused and "units" not in state.facts
+    assert "units" in state.missing_required
+    state.person_said(FIVE_UNITS)
+    assert call_tool(state, "record_fact", {"name": "units", "value": "5", "said_as": FIVE_UNITS}).startswith(
+        "Recorded units")
+
+
+def test_a_yes_no_value_must_agree_with_their_words() -> None:
+    state, _ = make_state()
+    state.person_said(NONE_LEFT)
+    assert call_tool(state, "record_fact", {"name": "available", "value": "yes", "said_as": NONE_LEFT}).startswith(
+        "Refused: recorded as yes, but their words say no")
+    assert call_tool(state, "record_fact", {"name": "available", "value": "no", "said_as": NONE_LEFT}).startswith(
+        "Recorded available")
+
+
+def test_none_left_counts_as_zero_units() -> None:
+    state, _ = make_state()
+    state.person_said(NONE_LEFT)
+    assert call_tool(state, "record_fact", {"name": "units", "value": "0", "said_as": NONE_LEFT}).startswith(
+        "Recorded units")
+
+
+def test_the_last_fact_found_still_says_to_wait_for_an_answer() -> None:
+    state, _ = make_state()
+    state.person_said("yes, five units are there; bring the requisition form and a sample")
+    for name, value, said in [("available", "yes", "yes"), ("units", "5", "five units"),
+                              ("documents", "requisition form and a sample", "bring the requisition form")]:
+        if name in state.fact_names:
+            result = call_tool(state, "record_fact", {"name": name, "value": value, "said_as": said})
+    assert "All required facts are found" in result and "wait for their answer" in result

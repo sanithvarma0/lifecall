@@ -111,7 +111,21 @@ def test_an_unanswered_question_holds_the_call_open() -> None:
     ending.agent_said("\u0c38\u0c30\u0c47 \u0c05\u0c02\u0c21\u0c3f, \u0c25\u0c3e\u0c02\u0c15\u0c4d\u0c38\u0c4d.")  # a goodbye does not answer it
     assert ending.question_unanswered(8.0)
     assert not ending.question_unanswered(0.0)                           # after the wait, it no longer holds
-    ending.person_spoke()
+    ending.person_answered()
+    assert not ending.question_unanswered(8.0)
+
+
+def test_their_voice_starting_does_not_answer_the_question() -> None:
+    """Call f26a (6 Dec): the bank began answering "what must the family bring?", their voice
+    starting cleared the question, and the agent said goodbye over the answer and hung up. Only
+    their transcribed words answer it, and a long answer holds the call from when they stop."""
+    ending = CallEnding()
+    ending.agent_said("ఫ్యామిలీ ఏం "
+                      "తీసుకురావాలి?")
+    ending.question_since -= 7.5                    # they talked for a while after the question
+    ending.person_stopped_at = time.monotonic()     # and have just stopped; no transcript yet
+    assert ending.question_unanswered(8.0)
+    ending.person_answered()                        # their words arrive
     assert not ending.question_unanswered(8.0)
 
 def _hold_agent():
@@ -220,3 +234,26 @@ def test_a_goodbye_is_asked_for_once_when_the_closing_line_has_none() -> None:
     said_it = CallEnding()
     said_it.agent_said("సరే అండి, చూసినందుకు thanks. ఉంటానండి.")
     assert not said_it.needs_goodbye_word()
+
+
+def test_a_reply_is_overdue_only_after_they_stop_and_none_begins() -> None:
+    """Hold call 1623 (6 Dec): the agent said nothing for 40 s while the tester talked."""
+    ending = CallEnding()
+    assert not ending.reply_overdue(6.0)                    # they have not spoken
+    ending.person_stopped_at = time.monotonic() - 7.0       # they stopped 7 s ago, no reply since
+    assert ending.reply_overdue(6.0) and not ending.reply_overdue(8.0)
+    ending.agent_started_at = time.monotonic()              # a reply has begun
+    assert not ending.reply_overdue(6.0)
+
+
+def test_a_closing_line_with_a_goodbye_is_told_apart_from_a_question() -> None:
+    """Call 5878 (6 Dec): the agent said "...thanks. untanu." without end_conversation; asking it to reply
+    after their "sare" drew a second goodbye. A goodbye line means hang up, not ask for a reply."""
+    ending = CallEnding()
+    assert not ending.said_goodbye()
+    ending.agent_said("సరే అండి. థాంక్స్ "
+                      "అండి. ఉంటాను.")
+    assert ending.said_goodbye()
+    ending.agent_said("ఎన్ని యూనిట్లు "
+                      "ఉన్నాయి?")       # a question
+    assert not ending.said_goodbye()

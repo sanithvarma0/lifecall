@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from backend.fact_check import check_value
 from backend.models import TAKING_PART, EventType, Outcome, outcome_meanings
 from voice.engine.state import ConversationState
 
@@ -106,10 +107,17 @@ def _run(state: ConversationState, name: str, args: dict[str, Any]) -> str:
                     "after they have clearly answered."
                     + (f" Their latest words, as written down: {recent}. If one of these says it, quote it "
                        "exactly as written there." if recent else ""))
+        spec = next(f for f in state.record.facts_to_collect if f.name == fact_name)
+        if reason := check_value(spec, value, said_as):
+            # The verifier's own check, run while the agent can still ask (call f26a, 6 Dec: units = 2
+            # was recorded from "unnayandi", "they are there", and the call ended on it).
+            return (f"Refused: {reason} (\"{said_as}\"). Record only what their words state. "
+                    f"If they have not told you {fact_name}, ask them and wait for their answer.")
         state.record_fact(fact_name, value, said_as)
         missing = state.missing_required
         return f"Recorded {fact_name}. " + (
-            f"Still to find out: {', '.join(missing)}." if missing else "All required facts are found.")
+            f"Still to find out: {', '.join(missing)}." if missing else
+            "All required facts are found. If you have just asked them something, wait for their answer first.")
 
     if name == "set_outcome":
         try:

@@ -192,14 +192,22 @@ class CallEnding:
         if last_question(text) and self.question_since is None:
             self.question_since = self.last_agent_line_at
 
-    def person_spoke(self) -> None:
-        self.question_since = None  # whatever they said, the agent's question had its turn
+    def person_answered(self) -> None:
+        """Their words have been transcribed: whatever they said, the agent's question had its
+        answer. Their voice starting is not enough (call f26a, 6 Dec: the bank began answering
+        "what must the family bring?", that cleared the question, and the agent said goodbye
+        over the answer and hung up)."""
+        self.question_since = None
 
     def question_unanswered(self, wait_s: float) -> bool:
-        """Whether the agent asked something they have not had a chance to answer (call f76b,
-        5 Dec: it asked "how many units?" and hung up 2.6 s later). After wait_s of silence
-        the question no longer holds the call open."""
-        return self.question_since is not None and time.monotonic() - self.question_since < wait_s
+        """Whether the agent asked something they have not answered yet (call f76b, 5 Dec: it
+        asked "how many units?" and hung up 2.6 s later). The question stops holding the call
+        open after wait_s of quiet, counted from the question or from the moment they last
+        stopped speaking, whichever is later, so a long answer still being transcribed holds it."""
+        if self.question_since is None:
+            return False
+        since = max(self.question_since, self.person_stopped_at or 0.0)
+        return time.monotonic() - since < wait_s
 
     def closing_line_given(self) -> bool:
         """Whether the agent's reply to their latest words is in, and is not a question: the
@@ -209,6 +217,17 @@ class CallEnding:
             return False
         answered_latest = self.person_stopped_at is None or self.last_agent_line_at > self.person_stopped_at
         return answered_latest and not last_question(self.last_agent_line)
+
+    def said_goodbye(self) -> bool:
+        """Whether the agent's last line was a closing with a phone goodbye in it (not a question)."""
+        return bool(self.last_agent_line) and says_goodbye(self.last_agent_line) and not last_question(
+            self.last_agent_line)
+
+    def reply_overdue(self, wait_s: float) -> bool:
+        """Whether they stopped speaking wait_s ago or more and no reply of the agent's has begun
+        since (hold call 1623, 6 Dec: 40 s of silence from the agent while the tester talked)."""
+        return (self.person_stopped_at is not None and not self.replied()
+                and time.monotonic() - self.person_stopped_at >= wait_s)
 
     def replied(self) -> bool:
         """Whether the agent has begun speaking since the other side last stopped."""
@@ -630,11 +649,17 @@ async def entrypoint(ctx: JobContext) -> None:
         if getattr(ev, "is_final", False) and (text := normalise_transcript((ev.transcript or "").strip())):
             heard_hello.set()
             state.person_said(text)
+            ending.person_answered()
             call_log.line("other", text)
             log.info("OTHER: %s", text)
 
     @session.on("speech_created")
     def _speech(ev: Any) -> None:
+        # Every speech and whether it was cut, so a silent stretch can be explained from the log
+        # (real calls 6423 and 1623, 6 Dec: on speakerphone the agent's questions went silent).
+        handle = ev.speech_handle
+        call_log.event("speech_created", source=str(getattr(ev, "source", "")))
+        handle.add_done_callback(lambda h: call_log.event("speech_cut") if h.interrupted else None)
         # One opening only: until they speak after the opening has begun, a second speech is
         # a second opening (Gemini answering their hello while the opening asked for is also
         # coming) and is cut before it plays.
@@ -669,12 +694,12 @@ async def entrypoint(ctx: JobContext) -> None:
 
     @session.on("user_state_changed")
     def _user_state(ev: Any) -> None:
+        call_log.event(f"other_{getattr(ev, 'new_state', '')}")
         # Their voice starting counts as the hello: the hello's transcript can arrive many
         # seconds late (re-test, 4 Dec: 12 s), which let the opening be asked for twice.
         if getattr(ev, "new_state", None) == "speaking":
             heard_hello.set()
             opening.person_spoke()
-            ending.person_spoke()
         if getattr(ev, "old_state", None) == "speaking":
             timing["stopped"] = time.perf_counter()
             ending.person_stopped_at = time.monotonic()
@@ -682,6 +707,7 @@ async def entrypoint(ctx: JobContext) -> None:
     @session.on("agent_state_changed")
     def _agent_state(ev: Any) -> None:
         new, old = getattr(ev, "new_state", None), getattr(ev, "old_state", None)
+        call_log.event(f"agent_{new}")
         if new == "speaking":
             agent_started.set()
             ending.agent_started_at = time.monotonic()
@@ -701,6 +727,54 @@ async def entrypoint(ctx: JobContext) -> None:
         if not state.ended:
             state.end("the other side hung up")
 
+    async def watch_for_no_reply() -> None:
+        # Gemini Live can stop replying: on hold call 1623 (6 Dec, phone on speaker) it said nothing
+        # for 40 s while the tester talked, and its session never closed. Once they have stopped and
+        # no reply has begun for no_reply_s, ask for a reply once; if none begins in as long again,
+        # end the call. The outcome stays unset, so the verifier reports what was said, not a refusal.
+        nudged_for: float | None = None  # their stop the reply was asked for
+        nudged_at = 0.0
+        quiet_since: float | None = None
+        while not hanging_up.is_set():
+            await asyncio.sleep(timings.quote_poll_s)
+            if state.ended or ending.accepted.is_set():
+                continue
+            busy = session.user_state == "speaking" or session.agent_state in ("speaking", "thinking")
+            if state.outcome is not None and ending.said_goodbye():
+                # The closing line was said but end_conversation never came (call 5878, 6 Dec): hang up
+                # once all is quiet, rather than asking for a reply, which drew a second goodbye.
+                if busy:
+                    quiet_since = None
+                elif quiet_since is None:
+                    quiet_since = time.monotonic()
+                elif time.monotonic() - quiet_since >= timings.goodbye_hang_up_s:
+                    call_log.event("hang_up_after_unended_goodbye")
+                    await hang_up("the agent said goodbye", goodbye=False)
+                continue
+            quiet_since = None
+            if busy or not ending.reply_overdue(timings.no_reply_s):
+                continue
+            if nudged_for != ending.person_stopped_at:
+                nudged_for, nudged_at = ending.person_stopped_at, time.monotonic()
+                call_log.event("no_reply_nudged")
+                log.info("No reply after they stopped: asking for one")
+                try:
+                    session.generate_reply(instructions=CUES["no_reply"])
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("No-reply request: %s", exc)
+            elif time.monotonic() - nudged_at >= timings.no_reply_s:
+                call_log.event("no_reply_hang_up")
+                await hang_up("no reply from the agent", goodbye=False)
+
+    def _left(p: Any) -> None:
+        # The other side hung up: close the line and the model session ourselves, with the time limit.
+        # LiveKit's own close waited on the Gemini session for 2 min (hold call 1623, 6 Dec) and the
+        # result came only after the time cap.
+        if p.identity == participant.identity and not hanging_up.is_set():
+            asyncio.create_task(hang_up("the other side hung up", goodbye=False))
+
+    ctx.room.on("participant_disconnected", _left)
+
     async def enforce_time_cap() -> None:
         await asyncio.sleep(max(0.0, record.time_cap_seconds - state.seconds_elapsed))
         if not hanging_up.is_set():
@@ -712,7 +786,8 @@ async def entrypoint(ctx: JobContext) -> None:
     log.info("Noise cancellation: %s", filter_name)
     await session.start(agent=agent, room=ctx.room, room_options=room_io.RoomOptions(
         audio_input=room_io.AudioInputOptions(noise_cancellation=filter_),
-        participant_kinds=OTHER_SIDE_KINDS, participant_identity=participant.identity))
+        participant_kinds=OTHER_SIDE_KINDS, participant_identity=participant.identity,
+        close_on_disconnect=False))
     # A phone is answered with a hello, and a simulated blood bank picks up the same way
     # (voice/facility_worker.py), so both get the same one-opening handling.
     try:
@@ -740,6 +815,7 @@ async def entrypoint(ctx: JobContext) -> None:
     elif not hanging_up.is_set():
         call_log.event("opening_requested")
         session.generate_reply(instructions=CUES["connected"])
+    asyncio.create_task(watch_for_no_reply())
 
 
 if __name__ == "__main__":

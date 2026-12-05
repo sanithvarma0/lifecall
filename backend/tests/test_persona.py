@@ -12,9 +12,9 @@ from backend.settings import get_settings
 NEED = {"group": "O negative", "component": "packed red blood cells", "units": "2"}
 
 
-def test_the_six_behaviours_of_the_lld_are_defined() -> None:
+def test_the_lld_behaviours_and_short_answers_are_defined() -> None:
     assert set(behaviour_names()) == {"as_portal", "none_today", "one_unit_needs_form", "busy_call_back",
-                                      "no_answer", "switch_to_hindi"}
+                                      "no_answer", "switch_to_hindi", "short_answers"}
 
 
 def test_demo_uses_the_fixed_order_from_config() -> None:

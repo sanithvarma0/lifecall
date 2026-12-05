@@ -107,6 +107,8 @@ turn_taking:
     goodbye_word_wait_s: 6.0     # for the goodbye asked for when the closing line had none, to be spoken
     session_close_s: 8.0         # for the Gemini session to close after the line is closed (it took ~13 s)
     unanswered_wait_s: 8.0       # an agent question holds the call open this long for their answer
+    no_reply_s: 6.0              # after they stop, with no reply begun, the agent is asked once to reply; then the call ends
+    goodbye_hang_up_s: 3.0       # after a closing line with a goodbye but no end_conversation, hang up once all is quiet this long
   unclear_turns_before_ending: 2
   dead_air_seconds: 3
   silence_seconds: 10
