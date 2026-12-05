@@ -22,6 +22,7 @@ import uuid
 
 from livekit import api
 
+from backend.calls import open_call
 from backend.settings import ROOT, Settings, get_settings
 
 AGENT_JOIN_SECONDS = 20
@@ -38,28 +39,14 @@ def dial_target(settings: Settings) -> str:
     return target
 
 
-async def agent_joined(lk: api.LiveKitAPI, room: str) -> bool:
-    deadline = time.monotonic() + AGENT_JOIN_SECONDS
-    while time.monotonic() < deadline:
-        found = await lk.room.list_participants(api.ListParticipantsRequest(room=room))
-        if any(p.kind == api.ParticipantInfo.AGENT for p in found.participants):
-            return True
-        await asyncio.sleep(0.5)
-    return False
-
-
 async def place_call(settings: Settings, to: str, meta: dict) -> None:
     s = settings.secrets
-    room = f"call-{meta['call_id']}"
     lk = api.LiveKitAPI(s.livekit_url, s.livekit_api_key, s.livekit_api_secret)
     try:
-        await lk.room.create_room(api.CreateRoomRequest(name=room, empty_timeout=60))
-        await lk.agent_dispatch.create_dispatch(api.CreateAgentDispatchRequest(
-            agent_name=settings.agent_name, room=room, metadata=json.dumps(meta)))
-        if not await agent_joined(lk, room):
-            await lk.room.delete_room(api.DeleteRoomRequest(room=room))
-            sys.exit(f"No agent named {settings.agent_name!r} joined within {AGENT_JOIN_SECONDS} s. "
-                     f"Is `uv run python -m voice.worker dev` running?")
+        try:
+            room = await open_call(lk, settings, meta, AGENT_JOIN_SECONDS)
+        except RuntimeError as exc:
+            sys.exit(f"{exc}. Is the caller worker running?")
         print(f"Agent in the room; ringing {to[:-4]}****", flush=True)
         await lk.sip.create_sip_participant(api.CreateSIPParticipantRequest(
             sip_trunk_id=s.livekit_sip_outbound_trunk_id, sip_call_to=to, room_name=room,

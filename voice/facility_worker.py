@@ -24,7 +24,7 @@ from livekit.plugins import google, silero
 from backend.persona import Persona, persona_instructions
 from backend.settings import get_settings
 from voice.engine.prompt import CUES
-from voice.worker import LIVE_LANGUAGES
+from voice.worker import LIVE_LANGUAGES, log_disconnects
 
 log = logging.getLogger("lifecall.facility")
 
@@ -45,6 +45,7 @@ async def entrypoint(ctx: JobContext) -> None:
     persona = Persona.model_validate(meta["persona"])
     log.info("Simulated %s (%s) for call %s", persona.facility_name, persona.behaviour, meta.get("call_id"))
     await ctx.connect()
+    log_disconnects(ctx, lambda name, **details: log.info("call %s: %s %s", meta.get("call_id"), name, details))
     try:
         caller = await asyncio.wait_for(
             ctx.wait_for_participant(kind=[rtc.ParticipantKind.PARTICIPANT_KIND_AGENT]),

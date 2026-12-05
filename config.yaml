@@ -6,6 +6,7 @@ calls:
   ring_timeout_s: 30
   retry_after_s: 120
   agent_join_timeout_s: 10
+  room_margin_s: 60     # a call's room is kept time_cap_s + this; agents do not count as people in a room
 
 batch:
   size: 6

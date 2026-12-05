@@ -2,12 +2,12 @@
 
 _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `BUILD_PLAN.md`; the details behind each item are in `DECISIONS.md`. Item IDs (F1.2, S3.1, …) are for referring to rows in chat._
 
-**Last updated:** Fri 4 Dec 2026, night · **Latest commit:** `1430c51` (pushed; verifier not yet committed) · **Tests:** 258 passing; regression scenarios 7/7; `evals/live_probe.py` for Gemini Live without a phone
+**Last updated:** Sat 5 Dec 2026, midday · **Latest commit:** `fad9972` (pushed; room-timeout fix and concurrency script not yet committed) · **Tests:** 258 passing; regression scenarios 7/7; `evals/live_probe.py` for Gemini Live without a phone
 
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
 ## Now
-- ▶️ **Next item:** S2.1, `batch.py` (parallel calls). S1 done Fri night: one simulated call end to end, verified
+- ▶️ **Next item:** S2.1, `batch.py` (parallel calls). Concurrency checked (S2.6); demo plan decided: dev 1 real + 1 simulated, demo real calls only (1, then 2)
 - **Friday is done** apart from F2.6 (copied with the blocks that need it)
 - **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
 
@@ -15,8 +15,8 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | Day | Items | ✅ | 🟡 | ▶️ / ⬜ | ⏸️ | ❓ | ✂️ |
 |---|---|---|---|---|---|---|---|
 | Friday | 36 | 34 | 0 | 1 | 1 | 0 | 0 |
-| Saturday | 40 | 4 | 3 | 33 | 0 | 0 | 0 |
-| Sunday | 29 | 5 | 0 | 23 | 0 | 1 | 0 |
+| Saturday | 40 | 5 | 3 | 32 | 0 | 0 | 0 |
+| Sunday | 29 | 5 | 1 | 22 | 0 | 1 | 0 |
 | Loose ends | 7 | 3 | 0 | 2 | 0 | 2 | 0 |
 
 ## Milestones
@@ -24,7 +24,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 |---|---|---|---|
 | M1 | Text conversation + live data | ✅ | — |
 | M2 | One verified real call | ✅ | — (verified on all 7 real calls) |
-| M3 | 6 parallel calls, agent-driven | ⬜ | S1–S3 |
+| M3 | Parallel calls, agent-driven (dev: 1 real + 1 simulated; demo: 1 real, then 2) | ⬜ | S2.1–S2.5, S3 |
 | M4 | Console | ⬜ | S4–S5 |
 | M5 | Hold + SMS | ⬜ | S6 |
 | M6 | Deployed | 🟡 | Started early (U1.1–U1.5); U1.6–U1.11, U2, U5 |
@@ -115,8 +115,8 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | S2.2 | Stop rule (2 confirmations) and no-answer retry | ⬜ | Retry is on the cut list (#6) |
 | S2.3 | `can_dial` limits (allow-list, rate, cool-down, do-not-call, max per request) | ⬜ | Never cut |
 | S2.4 | `facilities.find / rank / build_batch` with a fresh Places contact | ⬜ | Widening 5 → 10 → 20 km |
-| S2.5 | 1 real + 5 simulated calls from a script | ⬜ | |
-| S2.6 | Check LiveKit and Gemini Live concurrency | ⬜ | Needs at least 11 sessions |
+| S2.5 | 1 real + 1 simulated call at once from a script | ⬜ | Changed 5 Dec (builder): dev 1 real + 1 simulated; demo real calls only |
+| S2.6 | Check LiveKit and Gemini Live concurrency | ✅ | 5 Dec: 2, 3 and 5 simulated calls at once (4, 6, 10 agent sessions) all completed on the free LiveKit plan with self-hosted workers. Latency rose at 5 (one call 4.9 s median); VM load about 3 on 4 vCPU. Fixed on the way: rooms closed at 60 s in simulated calls |
 
 ### S3 ADK agent + intake → M3
 | # | Item | Status | Notes |
@@ -183,7 +183,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | U1.4 | `lifecall-caller` service | ✅ | Registers as `lifecall-caller` in LiveKit India South |
 | U1.5 | Ops Agent | ✅ | Installed; logs in Cloud Logging not yet checked |
 | U1.6 | Code moved through git with a read-only deploy key | ❓ | Needs L3; the VM runs from copied files for now |
-| U1.7 | `lifecall-api` and `lifecall-facility` services | ⬜ | After S1 and S4 |
+| U1.7 | `lifecall-api` and `lifecall-facility` services | 🟡 | `lifecall-facility` running on the VM (port 8082); `lifecall-api` after S4 |
 | U1.8 | Caddy + HTTPS on sslip.io, web firewall rule | ⬜ | |
 | U1.9 | Seed data on the VM | ⬜ | |
 | U1.10 | `deploy.ps1` / `deploy_remote.sh` | ⬜ | |

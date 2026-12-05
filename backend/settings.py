@@ -26,6 +26,7 @@ class CallRules(BaseModel):
     ring_timeout_s: int
     retry_after_s: int
     agent_join_timeout_s: int
+    room_margin_s: int = 60  # a call's room lives time_cap_s + this (backend/calls.py)
 
 
 class VoiceOption(BaseModel):

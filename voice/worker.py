@@ -332,6 +332,22 @@ def live_voice(settings: Settings, language: Language) -> str:
 OTHER_SIDE_KINDS = [rtc.ParticipantKind.PARTICIPANT_KIND_SIP, rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD,
                     rtc.ParticipantKind.PARTICIPANT_KIND_AGENT]
 
+def reason_name(value: Any) -> str:
+    """LiveKit's disconnect reason by name (ROOM_DELETED, PARTICIPANT_REMOVED, ...)."""
+    try:
+        return rtc.DisconnectReason.Name(value)
+    except Exception:  # noqa: BLE001
+        return str(value)
+
+
+def log_disconnects(ctx: JobContext, record: Any) -> None:
+    """Record who leaves the room and why, and why this agent was disconnected: the only way
+    to tell a hang-up from a dropped connection (concurrency test, 5 Dec)."""
+    ctx.room.on("participant_disconnected", lambda p: record(
+        "participant_left", identity=p.identity, reason=reason_name(p.disconnect_reason)))
+    ctx.room.on("disconnected", lambda reason: record("room_disconnected", reason=reason_name(reason)))
+
+
 LIVE_LANGUAGES = {Language.TELUGU: "te-IN", Language.HINDI: "hi-IN", Language.ENGLISH: "en-IN"}
 
 
@@ -374,6 +390,12 @@ async def entrypoint(ctx: JobContext) -> None:
     ctx.add_shutdown_callback(lambda: asyncio.to_thread(call_log.write, state))
 
     await ctx.connect()
+
+    def record_disconnect(name: str, **details: Any) -> None:
+        call_log.event(name, **details)
+        log.info("%s %s", name, details)
+
+    log_disconnects(ctx, record_disconnect)
     try:
         participant = await asyncio.wait_for(ctx.wait_for_participant(kind=OTHER_SIDE_KINDS),
                                              timeout=timings.join_wait_s)

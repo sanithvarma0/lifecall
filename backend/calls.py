@@ -33,7 +33,12 @@ async def agent_joined(lk: api.LiveKitAPI, room: str, wait_s: float) -> bool:
 async def open_call(lk: api.LiveKitAPI, settings: Settings, meta: dict[str, Any], join_wait_s: float = 20) -> str:
     """Open the call's room and dispatch the caller into it; return the room name once it has joined."""
     room = f"call-{meta['call_id']}"
-    await lk.room.create_room(api.CreateRoomRequest(name=room, empty_timeout=60))
+    # LiveKit does not count agents as people in a room, so a simulated call (caller agent +
+    # facility agent) looked empty and was closed at empty_timeout: with 60 s, every simulated
+    # call still talking at 60 s was cut (concurrency test, 5 Dec). Keep the room for the whole
+    # call; the caller deletes it when it hangs up.
+    keep_s = settings.calls.time_cap_s + settings.calls.room_margin_s
+    await lk.room.create_room(api.CreateRoomRequest(name=room, empty_timeout=keep_s, departure_timeout=keep_s))
     await lk.agent_dispatch.create_dispatch(api.CreateAgentDispatchRequest(
         agent_name=settings.agent_name, room=room, metadata=json.dumps(meta)))
     if not await agent_joined(lk, room, join_wait_s):
