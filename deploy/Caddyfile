@@ -1,0 +1,25 @@
+# LifeCall's public site (build/DEPLOYMENT.md, section 7.1): HTTPS on <vm-ip-with-dashes>.sslip.io,
+# with the certificate from Let's Encrypt. SITE_HOST comes from /etc/default/caddy.
+{$SITE_HOST} {
+	encode gzip
+
+	# The workers post events to the API directly on 127.0.0.1; never from outside.
+	handle /internal/* {
+		respond 403
+	}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000 {
+			flush_interval -1 # server-sent events
+		}
+	}
+	handle /health {
+		reverse_proxy 127.0.0.1:8000
+	}
+	# The console: the built web app, copied from web/dist (Caddy cannot read the app user's home,
+	# which also holds call transcripts).
+	handle {
+		root * /var/www/lifecall
+		try_files {path} /index.html
+		file_server
+	}
+}

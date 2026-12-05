@@ -2,7 +2,7 @@
 
 _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `BUILD_PLAN.md`; the details behind each item are in `DECISIONS.md`. Item IDs (F1.2, S3.1, …) are for referring to rows in chat._
 
-**Last updated:** Sun 6 Dec 2026, 01:35 IST · **Latest commit:** "Real-call fixes: values checked live, ..." (6 Dec, 01:40 IST; commits since `34af072` not pushed) · **Tests:** 326 backend + 6 web passing; regression 14 scenarios (new: no_number); 13/14 on the last full run, then `available`, `hold_offered`, `no_number` 4 runs each, 12/12; flaky by wording only (`hold_offered`, `condition`, `bad_line`); `evals/live_probe.py` for Gemini Live without a phone
+**Last updated:** Sun 6 Dec 2026, 01:55 IST · **Latest commit:** "Real-call fixes: values checked live, ..." (6 Dec, 01:40 IST; commits since `34af072` not pushed) · **Tests:** 326 backend + 6 web passing; regression 14 scenarios (new: no_number); 13/14 on the last full run, then `available`, `hold_offered`, `no_number` 4 runs each, 12/12; flaky by wording only (`hold_offered`, `condition`, `bad_line`); `evals/live_probe.py` for Gemini Live without a phone
 
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
@@ -26,8 +26,8 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | M2 | One verified real call | ✅ | — (verified on all 7 real calls) |
 | M3 | Parallel calls, agent-driven (dev: 1 real + 1 simulated; demo: 1 real, then 2) | ✅ | Agent-driven batch verified (r_1205-084208-a572, 2 simulated); real + simulated batch verified in S2 |
 | M4 | Console | ✅ | Live run r_1205-091708-4878 watched end to end in the browser (Listen live not built) |
-| M5 | Hold + SMS | 🟡 | Works end to end with a simulated blood bank; real SMS delivered to the builder's phone. Left: a real hold call |
-| M6 | Deployed | 🟡 | Started early (U1.1–U1.5); U1.6–U1.11, U2, U5 |
+| M5 | Hold + SMS | ✅ | Works end to end with a simulated blood bank; real SMS delivered to the builder's phone; real hold call run (S6.7) |
+| M6 | Deployed | 🟡 | Public at https://34-100-238-185.sslip.io (U1.8). Left: U2 smoke tests, U5 rehearsals; U1.6, U1.9–U1.11 |
 | M7 | Submitted | ⬜ | U6–U8. Deadline Sun 6 Dec, 20:00 |
 
 ---
@@ -184,8 +184,8 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | U1.4 | `lifecall-caller` service | ✅ | Registers as `lifecall-caller` in LiveKit India South |
 | U1.5 | Ops Agent | ✅ | Installed; logs in Cloud Logging not yet checked |
 | U1.6 | Code moved through git with a read-only deploy key | ❓ | Needs L3; the VM runs from copied files for now |
-| U1.7 | `lifecall-api` and `lifecall-facility` services | 🟡 | `lifecall-facility` running on the VM (port 8082); `lifecall-api` after S4 |
-| U1.8 | Caddy + HTTPS on sslip.io, web firewall rule | ⬜ | |
+| U1.7 | `lifecall-api` and `lifecall-facility` services | ✅ | Both running on the VM (API on 127.0.0.1:8000, facility worker health on 8082) |
+| U1.8 | Caddy + HTTPS on sslip.io, web firewall rule | ✅ | **https://34-100-238-185.sslip.io** (6 Dec, 01:55 IST). `deploy/Caddyfile` + `deploy/install_caddy.sh`; Let's Encrypt certificate; http → https; `/internal/*` 403; SSE through Caddy; console built on the laptop and served from `/var/www/lifecall` (Caddy cannot read the app user's home, which holds call transcripts). Firewall rule `lifecall-web` (tcp 80/443). Open site, no login (builder) |
 | U1.9 | Seed data on the VM | ⬜ | |
 | U1.10 | `deploy.ps1` / `deploy_remote.sh` | ⬜ | |
 | U1.11 | Places key restricted to the VM's IP | ⬜ | |
