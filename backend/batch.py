@@ -152,6 +152,17 @@ async def run_call(state: BatchState, facility: dict[str, Any], mode: str, *, be
             state.confirmed += 1
         await _set(state, call, "verified", outcome=outcome.model_dump(mode="json"), summary=outcome.summary_en,
                    verified_outcome=outcome.outcome.value)
+        simulated = mode == "simulated"
+        state.on_event("call.outcome", {
+            "call_id": call_id, "facility_id": facility["id"], "facility": facility["name"],
+            "answered_by": decision.answered_by, "simulated": simulated, "behaviour": behaviour,
+            "outcome": outcome.outcome.value, "summary": outcome.summary_en,
+            "facts": [{"name": f.name, "value": f.value, "quote": f.quote, "line_no": f.line_no}
+                      for f in outcome.facts if f.confirmed],
+            "not_confirmed": [f.name for f in outcome.facts if not f.confirmed]})
+        state.on_event("map.pin", {"call_id": call_id, "facility_id": facility["id"], "name": facility["name"],
+                                   "lat": facility.get("lat"), "lng": facility.get("lng"),
+                                   "outcome": outcome.outcome.value, "simulated": simulated})
         return call
     except Exception as exc:  # noqa: BLE001  (one call failing must not stop the batch)
         await _set(state, call, "failed", detail=f"{type(exc).__name__}: {exc}"[:200])

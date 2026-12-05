@@ -2,12 +2,12 @@
 
 _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `BUILD_PLAN.md`; the details behind each item are in `DECISIONS.md`. Item IDs (F1.2, S3.1, …) are for referring to rows in chat._
 
-**Last updated:** Sat 5 Dec 2026, midday · **Latest commit:** `fad9972` (pushed; room-timeout fix and concurrency script not yet committed) · **Tests:** 280 passing; regression 8/8; regression scenarios 7/7; `evals/live_probe.py` for Gemini Live without a phone
+**Last updated:** Sat 5 Dec 2026, midday · **Latest commit:** `fad9972` (pushed; room-timeout fix and concurrency script not yet committed) · **Tests:** 296 passing; regression 8/8; regression scenarios 7/7; `evals/live_probe.py` for Gemini Live without a phone
 
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
 ## Now
-- ▶️ **Next item:** S3, the ADK agent + voice intake. S2 done: parallel batch of 1 real + 1 simulated, verified
+- ▶️ **Next item:** S5, the console. S4 done (API + SSE live on the VM); the agent's summary is now code-checked
 - **Friday is done** apart from F2.6 (copied with the blocks that need it)
 - **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
 
@@ -15,7 +15,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | Day | Items | ✅ | 🟡 | ▶️ / ⬜ | ⏸️ | ❓ | ✂️ |
 |---|---|---|---|---|---|---|---|
 | Friday | 36 | 34 | 0 | 1 | 1 | 0 | 0 |
-| Saturday | 40 | 10 | 3 | 27 | 0 | 0 | 0 |
+| Saturday | 40 | 17 | 4 | 19 | 0 | 0 | 0 |
 | Sunday | 29 | 5 | 1 | 22 | 0 | 1 | 0 |
 | Loose ends | 7 | 3 | 0 | 2 | 0 | 2 | 0 |
 
@@ -24,7 +24,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 |---|---|---|---|
 | M1 | Text conversation + live data | ✅ | — |
 | M2 | One verified real call | ✅ | — (verified on all 7 real calls) |
-| M3 | Parallel calls, agent-driven (dev: 1 real + 1 simulated; demo: 1 real, then 2) | ⬜ | S2.1–S2.5, S3 |
+| M3 | Parallel calls, agent-driven (dev: 1 real + 1 simulated; demo: 1 real, then 2) | ✅ | Agent-driven batch verified (r_1205-084208-a572, 2 simulated); real + simulated batch verified in S2 |
 | M4 | Console | ⬜ | S4–S5 |
 | M5 | Hold + SMS | ⬜ | S6 |
 | M6 | Deployed | 🟡 | Started early (U1.1–U1.5); U1.6–U1.11, U2, U5 |
@@ -121,18 +121,18 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 ### S3 ADK agent + intake → M3
 | # | Item | Status | Notes |
 |---|---|---|---|
-| S3.1 | `agent/coordinator.py` (ADK) | ⬜ | |
-| S3.2 | The 7 tools | ⬜ | find_facilities, rank_facilities, place_calls_batch, wait_for_results, request_hold, notify_requester, update_map |
-| S3.3 | `agent.step` events | ⬜ | |
-| S3.4 | `intake.py`: voice request → `ParsedRequest` | ⬜ | |
-| S3.5 | Go/no-go at hour 8: fixed tool order if M3 isn't reached | ⬜ | |
+| S3.1 | `agent/coordinator.py` (ADK) | ✅ | `LlmAgent` on Gemini 3.8 Flash (Vertex, global), Runner + InMemorySessionService; instruction as requirements |
+| S3.2 | The 7 tools | 🟡 | `agent/tools.py`: find_facilities, fetch_stock_hints, rank_facilities, place_calls_batch, wait_for_results. request_hold and notify_requester come with S6; the map is not a tool (LLD 6) |
+| S3.3 | `agent.step` events | ✅ | Before/after tool callbacks; printed now, to the console with S4 |
+| S3.4 | `intake.py`: voice request → `ParsedRequest` | ✅ | `backend/intake.py`: text or audio straight to Gemini (structured output), code checks, Places geocoding; missing fields listed, never guessed (e.g. "platelets" without SDP/RDP) |
+| S3.5 | Go/no-go at hour 8: fixed tool order if M3 isn't reached | ✅ | Not needed: the agent ran the tools in order on its own |
 
 ### S4 API + SSE
 | # | Item | Status | Notes |
 |---|---|---|---|
-| S4.1 | Endpoints (LLD §10) | ⬜ | |
-| S4.2 | Events in Firestore | ⬜ | |
-| S4.3 | SSE with replay | ⬜ | |
+| S4.1 | Endpoints (LLD §10) | ✅ | `backend/api.py` + `backend/main.py`: parse (voice or text), confirm → agent run, snapshot, facilities for the map, PIN-locked mode, health. Hold (S6) and Listen live (S5) later. Running on the VM as `lifecall-api` (127.0.0.1:8000) |
+| S4.2 | Events in Firestore | ✅ | `events/{request}/items/{seq}` with TTL; workers post call.line / call.fact to `/internal/events` (token) |
+| S4.3 | SSE with replay | ✅ | Ported AgentHire's bus: replay from Last-Event-ID / ?after, gap fill, 15 s heartbeat. Live run r_1205-085248-9bf9: 44 events in order |
 
 ### S5 Console → M4
 | # | Item | Status | Notes |

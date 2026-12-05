@@ -56,6 +56,39 @@ CALL_LOG_DIR = ROOT / "data" / "calls"
 # voice/engine/prompt.py (CUES), so this file holds no tunable value and no model-facing wording.
 
 
+class EventPoster:
+    """Posts a call's live events (call.line, call.fact) to the API's /internal/events, so the
+    console shows the transcript as it happens. Fire-and-forget: a slow or absent API never
+    holds up the call. Only calls that belong to a request (meta["request_id"]) post."""
+
+    def __init__(self, settings: Settings, request_id: str, call_id: str):
+        import httpx
+
+        self._client = httpx.AsyncClient(timeout=5.0)
+        self._url = settings.internal_api_url.rstrip("/") + "/internal/events"
+        self._headers = {"x-internal-token": settings.secrets.internal_api_token}
+        self._request_id, self._call_id = request_id, call_id
+        self._tasks: set[asyncio.Task] = set()
+
+    def __call__(self, type_: str, payload: dict[str, Any]) -> None:
+        task = asyncio.get_running_loop().create_task(self._post(type_, payload))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _post(self, type_: str, payload: dict[str, Any]) -> None:
+        try:
+            await self._client.post(self._url, headers=self._headers, json={
+                "request_id": self._request_id, "call_id": self._call_id, "type": type_,
+                "payload": {"call_id": self._call_id, **payload}})
+        except Exception as exc:  # noqa: BLE001
+            log.warning("event %s not posted: %s", type_, exc)
+
+    async def aclose(self) -> None:
+        if self._tasks:
+            await asyncio.wait(self._tasks, timeout=3.0)
+        await self._client.aclose()
+
+
 class CallLog:
     """What happened on one call, written to a file when the call ends."""
 
@@ -64,13 +97,16 @@ class CallLog:
         self.started = time.time()
         self.data: dict[str, Any] = {"call_id": call_id, "meta": meta, "lines": [], "tools": [], "turns": [],
                                      "events": []}
+        self.notify: Any = None  # EventPoster, when the call belongs to a request
 
     def t(self) -> float:
         return round(time.time() - self.started, 2)
 
     def line(self, speaker: str, text: str) -> None:
-        self.data["lines"].append({"seq": len(self.data["lines"]) + 1, "t": self.t(), "speaker": speaker,
-                                   "text": text})
+        entry = {"seq": len(self.data["lines"]) + 1, "t": self.t(), "speaker": speaker, "text": text}
+        self.data["lines"].append(entry)
+        if self.notify:
+            self.notify("call.line", entry)
 
     def event(self, name: str, **details: Any) -> None:
         self.data["events"].append({"t": self.t(), "event": name, **details})
@@ -233,6 +269,9 @@ class LiveCallAgent(Agent):
         self.call_log.data["tools"].append({"t": self.call_log.t(), "name": name, "arguments": arguments,
                                             "result": result})
         log.info("tool %s %s -> %s", name, arguments, result)
+        if name == "record_fact" and result.startswith("Recorded") and self.call_log.notify:
+            self.call_log.notify("call.fact", {"name": arguments.get("name"), "value": arguments.get("value"),
+                                               "said_as": arguments.get("said_as"), "live": True})
         if ending:
             return await self._end_result(result)
         if name == "set_outcome" and result.startswith("Outcome set") and self.state.outcome in SETTLED:
@@ -408,6 +447,10 @@ async def entrypoint(ctx: JobContext) -> None:
     instructions = build_instructions(record, gender_for(record.language))
     log.info("Call %s: %s in %s, mode %s", call_id, record.kind, record.language.value, settings.voice_mode)
     ctx.add_shutdown_callback(lambda: asyncio.to_thread(call_log.write, state))
+    if meta.get("request_id"):
+        poster = EventPoster(settings, meta["request_id"], call_id)
+        call_log.notify = poster
+        ctx.add_shutdown_callback(poster.aclose)
 
     await ctx.connect()
 

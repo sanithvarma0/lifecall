@@ -1,0 +1,17 @@
+[Unit]
+Description=LifeCall API (FastAPI): console API, SSE, the ADK agent and the call batches
+Requires=lifecall-secrets.service
+After=lifecall-secrets.service
+
+[Service]
+User=lifecall
+WorkingDirectory=/opt/lifecall/app
+EnvironmentFile=/run/lifecall/env
+EnvironmentFile=/opt/lifecall/app/deploy/lifecall.env
+Environment=AGENT_NAME=lifecall-caller
+ExecStart=/opt/lifecall/app/.venv/bin/uvicorn backend.main:create_app --factory --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

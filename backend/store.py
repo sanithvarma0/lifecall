@@ -16,8 +16,9 @@ FACILITIES = "facilities"
 REQUESTS = "requests"
 CALLS = "calls"
 AUDIT = "audit_log"
+EVENTS = "events"   # events/{request_id}/items/{seq}
 # How long documents live (Firestore TTL on expire_at; DEPLOYMENT.md section 3).
-KEEP = {REQUESTS: timedelta(days=30), CALLS: timedelta(days=7), AUDIT: timedelta(days=30)}
+KEEP = {REQUESTS: timedelta(days=30), CALLS: timedelta(days=7), AUDIT: timedelta(days=30), EVENTS: timedelta(days=7)}
 
 
 @lru_cache
@@ -103,6 +104,24 @@ def get_call(call_id: str) -> dict[str, Any] | None:
 def list_calls(request_id: str) -> list[dict[str, Any]]:
     query = db().collection(CALLS).where(filter=_where("request_id", "==", request_id))
     return [doc.to_dict() | {"id": doc.id} for doc in query.stream()]
+
+
+def add_event(request_id: str, seq: int, data: dict[str, Any]) -> None:
+    stamp = now()
+    db().collection(EVENTS).document(request_id).collection("items").document(f"{seq:08d}").set(
+        {**data, "seq": seq, "created_at": stamp, "expire_at": stamp + KEEP[EVENTS]})
+
+
+def list_events(request_id: str, after_seq: int = 0) -> list[dict[str, Any]]:
+    items = db().collection(EVENTS).document(request_id).collection("items")
+    query = items.where(filter=_where("seq", ">", after_seq)).order_by("seq")
+    return [doc.to_dict() for doc in query.stream()]
+
+
+def last_event_seq(request_id: str) -> int:
+    items = db().collection(EVENTS).document(request_id).collection("items")
+    docs = list(items.order_by("seq", direction="DESCENDING").limit(1).stream())
+    return int(docs[0].to_dict()["seq"]) if docs else 0
 
 
 def audit(entry: dict[str, Any]) -> None:

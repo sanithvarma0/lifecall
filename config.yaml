@@ -128,6 +128,10 @@ workers:
   caller_health_port: 8081
   facility_health_port: 8082
 
+# The ADK coordinator agent (agent/coordinator.py): plans the search and writes the summary.
+orchestrator:
+  thinking_level: LOW
+
 # The post-call verifier (backend/verifier.py). It runs after the call, so it can think longer
 # than the live conversation; the code checks, not the model, decide what is confirmed.
 verifier:

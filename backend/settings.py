@@ -163,6 +163,8 @@ class Settings(BaseModel):
     test_mode_pin: str = ""
     allowed_numbers: list[str] = Field(default_factory=list)
     demo_route_phone: str = ""
+    # Where the workers post call.line / call.fact events (the API on the same VM).
+    internal_api_url: str = "http://127.0.0.1:8000"
 
 
 def _env_flag(name: str, default: bool) -> bool:
@@ -218,6 +220,7 @@ def load_settings(config_path: Path | None = None, env_path: Path | None = None)
         test_mode_pin=_env("TEST_MODE_PIN", ""),
         allowed_numbers=allowed,
         demo_route_phone=_env("DEMO_ROUTE_PHONE", ""),
+        internal_api_url=_env("INTERNAL_API_URL", "http://127.0.0.1:8000"),
     )
 
 
