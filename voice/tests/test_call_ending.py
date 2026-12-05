@@ -7,6 +7,10 @@ import time
 
 from voice.worker import CallEnding
 
+# Longer than one tick of time.monotonic() on Windows (about 15.6 ms): with 10 ms, two readings
+# were sometimes equal and an 'after' check failed at random.
+TICK = 0.05
+
 
 def test_goodbye_counts_only_if_the_agent_spoke_after_they_stopped() -> None:
     """Noisy-line call B (4 Dec): the goodbye began 2 s before their transcript arrived,
@@ -71,7 +75,7 @@ def test_closing_line_is_a_reply_to_their_latest_words_that_is_not_a_question() 
     assert not ending.closing_line_given()    # a question: still waiting for an answer
     ending.person_stopped_at = time.monotonic()
     assert not ending.closing_line_given()    # they spoke after it: no reply yet
-    time.sleep(0.01)
+    time.sleep(TICK)
     ending.agent_said("\u0c38\u0c30\u0c47 \u0c05\u0c02\u0c21\u0c3f, \u0c25\u0c3e\u0c02\u0c15\u0c4d\u0c38\u0c4d. \u0c09\u0c02\u0c1f\u0c3e\u0c28\u0c41.")  # "OK, thanks. Bye."
     assert ending.closing_line_given()
 
@@ -91,7 +95,7 @@ def test_a_goodbye_counts_even_if_they_speak_after_it() -> None:
     """Call e987 (4 Dec): their voice after the goodbye made the worker ask for another one."""
     ending = CallEnding()
     ending.agent_said("\u0c38\u0c30\u0c47 \u0c05\u0c02\u0c21\u0c3f, thanks. \u0c09\u0c02\u0c1f\u0c3e\u0c28\u0c41.")  # a closing
-    time.sleep(0.01)
+    time.sleep(TICK)
     ending.person_stopped_at = time.monotonic()   # they said something after it
     assert not ending.replied() and not ending.closing_line_given()
     assert ending.goodbye_given()
