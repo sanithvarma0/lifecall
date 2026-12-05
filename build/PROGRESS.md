@@ -7,7 +7,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
 ## Now
-- ▶️ **Next item:** U4.1 safeguards screen, U7 README, U6.1 shot list, U5 rehearsals. U2 smoke tests passed on the public URL (6 Dec, ~02:30 IST). Public requests are simulated only (3 simulated blood banks, 0 real; r_1205-203712-ea95 asked the API for a real call and got none); the SMS is a console preview, not sent (r_1205-204317-2830: hold confirmed, SMS tagged "preview only, not sent")
+- ▶️ **Next item:** U4.2 + U7 README, U6.1 shot list, U5 rehearsals. U2 smoke tests passed on the public URL (6 Dec, ~02:30 IST). Public requests are simulated only (3 simulated blood banks, 0 real; r_1205-203712-ea95 asked the API for a real call and got none); the SMS is a console preview, not sent (r_1205-204317-2830: hold confirmed, SMS tagged "preview only, not sent")
 - **Friday is done** apart from F2.6 (copied with the blocks that need it)
 - **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
 
@@ -207,7 +207,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 ### U4 Safeguards
 | # | Item | Status | Notes |
 |---|---|---|---|
-| U4.1 | Safeguards screen in the console | ⬜ | |
+| U4.1 | Safeguards screen in the console | ✅ | "Safeguards" button in the top bar opens it: test mode, who may be called, AI disclosure (with a real line from a simulated call), grounded answers, holds, consent and privacy, data retention, and the latest audit-log decisions. Numbers come live from `GET /api/safeguards` (config, allow-list of 157, Firestore TTL days), not written into the page; the audit list shows no phone numbers. Call-log files on the VM now expire after 7 days (`deploy/lifecall-tmpfiles.conf`). Checked on the public URL, 6 Dec ~03:00 IST |
 | U4.2 | README section: consent, AI disclosure, test mode, dial allow-list, holds, data retention | ⬜ | |
 
 ### U5 Rehearse + freeze → M6

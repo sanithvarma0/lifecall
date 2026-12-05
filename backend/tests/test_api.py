@@ -117,3 +117,30 @@ def test_the_test_mode_switch_is_locked_without_a_pin_and_needs_the_right_one(fa
     assert client.post("/api/mode", json={"test_mode": False, "pin": "0000"}).status_code == 403
     assert client.post("/api/mode", json={"test_mode": False, "pin": "4321"}).json() == {"test_mode": False}
     assert [a["allowed"] for a in audits] == [False, True]
+
+
+def test_safeguards_reports_the_live_rules_and_an_audit_without_phone_numbers(fake_store, monkeypatch) -> None:
+    facilities = [{"id": "f1", "name": "Omega", "source": "eraktkosh", "active": True},
+                  {"id": "f2", "name": "Asked not to call", "source": "eraktkosh", "active": True, "do_not_call": True}]
+    monkeypatch.setattr(api_module.store, "list_facilities", lambda: facilities)
+    monkeypatch.setattr(api_module.store, "recent_audit", lambda limit: [
+        {"action": "can_dial", "allowed": True, "facility_id": "f1", "mode": "simulated", "reason": "",
+         "dial_to_masked": "+9190000****", "request_id": "r_1"}])
+    app, _ = make_app()
+    body = TestClient(app).get("/api/safeguards").json()
+    settings = get_settings()
+    assert body["test_mode"] is True
+    assert body["real_calls"] == settings.raw["batch"]["real_calls"]
+    assert body["allow_list"] == 1                        # do-not-call is not callable
+    assert body["keep_days"]["calls"] == 7
+    assert body["call_log_files_days"] == 7
+    assert body["audit"] == [{"action": "can_dial", "allowed": True, "mode": "simulated", "reason": "",
+                              "facility": "Omega", "at": ""}]   # no number, masked or not
+
+
+def test_the_call_log_expiry_matches_the_config() -> None:
+    from pathlib import Path
+
+    conf = (Path(__file__).resolve().parents[2] / "deploy" / "lifecall-tmpfiles.conf").read_text(encoding="utf-8")
+    rule = next(line for line in conf.splitlines() if line.startswith("e "))
+    assert rule.split()[-1] == f"{get_settings().raw['retention']['call_log_files_days']}d"

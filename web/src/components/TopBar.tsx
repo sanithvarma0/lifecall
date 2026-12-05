@@ -2,14 +2,16 @@
 // switch, and the live KPIs (SCOPE: calls live, confirmed, time to first confirmation).
 
 import { useEffect, useState } from "react";
-import { Droplet, FlaskConical, ShieldAlert } from "lucide-react";
+import { Droplet, FlaskConical, ShieldAlert, ShieldCheck } from "lucide-react";
 import { api } from "../api";
 import { mmss } from "../labels";
 import { kpis, type View } from "../view";
+import { Safeguards } from "./Safeguards";
 
 export function TopBar({ view, active }: { view: View; active: boolean }) {
   const [mode, setMode] = useState<{ test_mode: boolean; switch_locked: boolean } | null>(null);
   const [asking, setAsking] = useState(false);
+  const [showRules, setShowRules] = useState(false);
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
@@ -49,6 +51,9 @@ export function TopBar({ view, active }: { view: View; active: boolean }) {
         <Kpi label="First confirmation" value={k.toFirst != null ? mmss(k.toFirst) : k.elapsed != null ? `… ${mmss(k.elapsed)}` : "–"} />
       </div>
 
+      <button className="sg-open" onClick={() => setShowRules(true)}>
+        <ShieldCheck size={16} /> Safeguards
+      </button>
       <button className={`mode ${mode?.test_mode === false ? "live" : ""}`} onClick={() => setAsking((a) => !a)}
               title="Test mode: no real blood bank is called; answers come from simulated blood banks (or the builder's own phone in the builder's tests)">
         {mode?.test_mode === false ? <ShieldAlert size={16} /> : <FlaskConical size={16} />}
@@ -68,6 +73,7 @@ export function TopBar({ view, active }: { view: View; active: boolean }) {
           )}
         </div>
       )}
+      {showRules && <Safeguards onClose={() => setShowRules(false)} />}
     </header>
   );
 }

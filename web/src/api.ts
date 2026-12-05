@@ -71,6 +71,22 @@ export interface HoldApproval {
   send_without_hold: boolean;
 }
 
+export interface Safeguards {
+  test_mode: boolean;
+  switch_locked: boolean;
+  real_calls: number;
+  simulated_calls: number;
+  max_calls_per_request: number;
+  allow_list: number;
+  sms_enabled: boolean;
+  max_sms_per_request: number;
+  answer_expiry_min: number;
+  keep_days: Record<string, number>;
+  call_log_files_days: number;
+  audit: { action: string; allowed?: boolean; reason?: string; mode?: string; preview_only?: boolean;
+           facility: string; at: string }[];
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
   if (!res.ok) {
@@ -107,6 +123,7 @@ export const api = {
     ),
   hold: (id: string, body: HoldApproval) =>
     call<{ status: string }>(`/api/requests/${encodeURIComponent(id)}/hold`, json(body)),
+  safeguards: () => call<Safeguards>("/api/safeguards"),
   mode: () => call<{ test_mode: boolean; switch_locked: boolean }>("/api/mode"),
   setMode: (test_mode: boolean, pin: string) => call<{ test_mode: boolean }>("/api/mode", json({ test_mode, pin })),
 };

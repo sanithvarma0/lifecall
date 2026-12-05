@@ -44,6 +44,12 @@ ranking:
 availability:
   ttl_min: 150
 
+# The worker's call-log files on the VM (data/calls/*.json, with transcripts) are deleted after
+# this many days by systemd-tmpfiles (deploy/lifecall-tmpfiles.conf; keep the two the same).
+# Firestore documents expire by TTL (backend/store.py KEEP). Call audio is never recorded.
+retention:
+  call_log_files_days: 7
+
 sources:
   eraktkosh:
     state: 36

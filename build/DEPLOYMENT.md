@@ -53,6 +53,9 @@ gcloud firestore fields ttls update expire_at --collection-group=stock_snapshots
   - calls and events: +7 days
   - requests and audit: +30 days
   - stock snapshots: +7 days
+- The worker's call-log files on the VM (`data/calls/*.json`, transcripts) are deleted after 7 days by
+  systemd-tmpfiles: `sudo cp deploy/lifecall-tmpfiles.conf /etc/tmpfiles.d/lifecall.conf` (installed 6 Dec).
+  Keep it the same as `config.yaml` `retention.call_log_files_days` (a test checks this).
 
 ## 4. Secrets
 - Real values live only in the laptop's git-ignored `.env`.

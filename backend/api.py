@@ -6,6 +6,7 @@
     POST /api/requests/{id}/hold approve a hold at a centre that confirmed; resumes the agent
     GET  /api/facilities         centres with map pins and our latest outcome for a need
     GET  /api/mode               test mode; POST switches it, only with TEST_MODE_PIN
+    GET  /api/safeguards         the live rules behind the Safeguards screen, and the latest audit entries
 """
 
 from __future__ import annotations
@@ -187,3 +188,41 @@ async def set_mode(body: ModeChange, request: Request) -> dict[str, Any]:
     settings.test_mode = body.test_mode
     await asyncio.to_thread(store.audit, {"action": "mode_switch", "allowed": True, "test_mode": body.test_mode})
     return {"test_mode": settings.test_mode}
+
+
+# Audit fields the console may show: no phone numbers, not even masked ones.
+AUDIT_FIELDS = ("action", "allowed", "reason", "mode", "kind", "answered_by", "preview_only", "test_mode")
+
+
+@router.get("/api/safeguards")
+async def safeguards(request: Request) -> dict[str, Any]:
+    """The live rules behind the console's Safeguards screen (BUILD_PLAN 1.0), read from the running
+    settings and data rather than written into the page, and the latest audit entries."""
+    settings = request.app.state.settings
+    raw = settings.raw
+    facilities = await asyncio.to_thread(store.list_facilities)
+    callable_ = [f for f in facilities if f.get("source") == "eraktkosh" and not f.get("do_not_call")]
+    names = {f["id"]: f.get("name", f["id"]) for f in facilities}
+    try:
+        entries = await asyncio.to_thread(store.recent_audit, 12)
+    except Exception:  # noqa: BLE001  (the rules still show without the log)
+        log.warning("audit log unavailable", exc_info=True)
+        entries = []
+    audit = [{**{k: e[k] for k in AUDIT_FIELDS if k in e},
+              "facility": names.get(e.get("facility_id", ""), e.get("facility_id", "")),
+              "at": e["created_at"].isoformat() if hasattr(e.get("created_at"), "isoformat") else ""}
+             for e in entries]
+    return {
+        "test_mode": settings.test_mode,
+        "switch_locked": not settings.test_mode_pin,
+        "real_calls": raw["batch"]["real_calls"],
+        "simulated_calls": raw["batch"]["simulated_calls"],
+        "max_calls_per_request": settings.calls.max_per_request,
+        "allow_list": len(callable_),
+        "sms_enabled": bool((raw.get("messages") or {}).get("sms_enabled", False)),
+        "max_sms_per_request": int((raw.get("messages") or {}).get("max_per_request", 2)),
+        "answer_expiry_min": raw["availability"]["ttl_min"],
+        "keep_days": {name: keep.days for name, keep in store.KEEP.items()},
+        "call_log_files_days": int((raw.get("retention") or {}).get("call_log_files_days", 0)),
+        "audit": audit,
+    }

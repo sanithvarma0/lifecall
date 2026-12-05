@@ -129,6 +129,14 @@ def audit(entry: dict[str, Any]) -> None:
     _create(AUDIT, new_id("a"), entry)
 
 
+def recent_audit(limit: int = 12) -> list[dict[str, Any]]:
+    """The latest audit entries, newest first (the console's Safeguards screen)."""
+    from google.cloud import firestore
+
+    query = db().collection(AUDIT).order_by("created_at", direction=firestore.Query.DESCENDING).limit(limit)
+    return [doc.to_dict() for doc in query.stream()]
+
+
 def upsert_facilities(docs: Iterable[tuple[str, dict[str, Any]]]) -> int:
     """Merge-write facility documents in batches (Firestore allows 500 writes per batch)."""
     client, count = db(), 0
