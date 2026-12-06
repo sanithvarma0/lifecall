@@ -27,6 +27,8 @@ export interface Confirmed {
   urgency: "now" | "today";
   language: Lang;
   transcript: string;
+  call_mode?: "demo" | "my_phone" | "real";
+  judge_phone?: string;
 }
 
 export interface Located {
@@ -83,6 +85,8 @@ export interface Safeguards {
   test_mode: boolean;
   switch_locked: boolean;
   real_calls: number;
+  judge: { enabled: boolean; real_per_request: number; real_live_max: number; real_requests_per_day: number;
+           phone_requests_per_day: number; phone_requests_per_number: number };
   simulated_calls: number;
   max_calls_per_request: number;
   allow_list: number;

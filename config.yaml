@@ -23,6 +23,19 @@ batch:
   radius_steps_km: [5, 10, 20]
   widening: false
 
+# Judges' test modes, chosen in the console's pop-up (backend/judge.py; builder's decisions,
+# 6 Dec: no PIN, only judges get the link). my_phone: the visitor's mobile rings as the top
+# blood bank, the rest are simulated. real: real blood banks near the search point, on an AI's
+# enquiry call that never claims a patient is waiting; never a hold call. All caps are site-wide.
+judge:
+  enabled: true
+  phone_simulated: 2          # simulated calls alongside the visitor's phone
+  phone_requests_per_day: 15  # all numbers together
+  phone_requests_per_number: 5
+  real_per_request: 3
+  real_live_max: 3            # real blood-bank calls ringing at once, across all requests
+  real_requests_per_day: 8
+
 ranking:
   # score = confirm_weight * (our own confirmation, fresher than fresh_confirm_min)
   #       + hint weight * (e-RaktKosh says available)    fresh_hint_weight if < hint_fresh_h, stale_hint_weight if < hint_stale_h

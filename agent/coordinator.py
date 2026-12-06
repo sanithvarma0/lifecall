@@ -21,7 +21,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from agent.summary_check import checked_summary, unconfirmed
-from agent.tools import RUNS, TOOLS, Run
+from agent.tools import RUNS, TOOLS, Run, answered_by
 from backend.settings import Settings, get_settings
 
 APP_NAME = "lifecall"
@@ -35,8 +35,9 @@ Requirements:
 - Pass place_calls_batch the facility ids in ranked order; the tool decides how many it calls.
 - Never state a fact that is not among the confirmed facts returned by wait_for_results. If something was
   not confirmed, say "not confirmed". Never repeat the portal's stock figures as an answer.
-- Always say which answers came from the builder answering in test mode and which from simulated blood
-  banks; never present a simulated answer as a real centre's.
+- Always say who answered each call, as the tools report it (answered_by): the builder in test mode, the
+  judge on their own phone, a real blood bank on a live enquiry call, or a simulated blood bank. Never
+  present a simulated answer, or the builder's or judge's, as a real centre's.
 - Never give medical advice and never suggest another blood group or component.
 - Finish with a ranked summary of at most three lines, best first: the centre, what it confirmed (units in
   stock, documents, any conditions), and who answered. Name only the facts it confirmed; do not list the
@@ -144,7 +145,7 @@ def _outcomes(run: Run) -> list[dict[str, Any]]:
     for call in run.calls:
         verified = call.get("outcome") or {}
         rows.append({"name": call["facility_name"], "status": call["status"], "outcome": call.get("verified_outcome"),
-                     "answered_by": "builder (test mode)" if call["mode"] == "real" else "simulated blood bank",
+                     "answered_by": answered_by(call),
                      "confirmed_facts": [{"name": f["name"], "value": f["value"], "quote": f["quote"]}
                                          for f in verified.get("facts", []) if f.get("confirmed")]})
     return rows

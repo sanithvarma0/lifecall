@@ -17,10 +17,13 @@ In an emergency in India, a family that needs blood still has to phone one blood
 The console shows it all live: the map, each call's transcript as it happens, the verified answers with their quotes, and the hold.
 
 ## Safety first: test mode
-**This prototype never calls a real blood bank or hospital.**
-- On the public site, every call is answered by a **simulated blood bank**: a second Gemini Live agent playing a blood-bank desk. Each answer is labelled "simulated".
+**By default the site calls no real blood bank or hospital.**
+- Every call is answered by a **simulated blood bank**: a second Gemini Live agent playing a blood-bank desk. Each answer is labelled "simulated".
 - In the builder's own tests, a real call rings only the builder's phone, labelled "answered by builder (test mode)".
-- No visitor can make the site dial a phone or send an SMS (see [Safeguards](#safeguards)).
+- **For judges** (the link is shared only with them), the "Who answers" pop-up offers two live tests:
+  - **Ring my phone**: the judge's own Indian mobile rings as the top-ranked blood bank, and the judge plays the staff. The rest are simulated. At most 5 a day per number and 15 in all.
+  - **Real blood banks**: up to 3 licensed centres near the search point are phoned live. LifeCall says it is an AI with an enquiry, never claims a patient is waiting, never asks them to keep blood aside, and stops at once if they decline. If they ask not to be called again, they never are. At most 3 ring at once and 8 requests a day; no hold call in this mode.
+- The site sends no SMS to visitors (see [Safeguards](#safeguards)).
 
 ## Architecture
 ```mermaid

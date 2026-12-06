@@ -48,10 +48,17 @@ function Body({ r, mode, onMode }: { r: Rules; mode: Mode | null; onMode: (m: Mo
   return (
     <>
       <div className="sg-hero">
-        <b>{r.test_mode ? "Test mode is on. No real blood bank or hospital is ever called." : "Test mode is off, so every call is refused."}</b>
-        <p>This console places <b>{r.real_calls}</b> real calls per request. <b>{r.simulated_calls}</b> simulated blood
-          banks (Gemini Live voices) answer instead, and every one is labelled “Simulated blood bank”. Each simulated
-          blood bank plays a different situation (has stock, has none, will keep it aside), so the whole flow can be shown.</p>
+        <b>{r.test_mode ? "Test mode is on. Unless you choose otherwise, no real blood bank or hospital is called." : "Test mode is off, so every call is refused."}</b>
+        <p>By default <b>{r.simulated_calls}</b> simulated blood banks (Gemini Live voices) answer, and every one is
+          labelled “Simulated blood bank”. Each plays a different situation (has stock, has none, will keep it aside),
+          so the whole flow can be shown.</p>
+        {r.judge?.enabled && (
+          <p>For judges, “Who answers” offers two live tests. <b>Ring my phone</b>: your mobile rings as the top blood
+            bank (at most {r.judge.phone_requests_per_number} a day per number, {r.judge.phone_requests_per_day} in all).
+            {" "}<b>Real blood banks</b>: up to {r.judge.real_per_request} licensed centres are phoned with an AI’s
+            enquiry that never claims a patient is waiting, never asks them to keep blood aside, and stops if they
+            decline (at most {r.judge.real_live_max} ringing at once, {r.judge.real_requests_per_day} requests a day).</p>
+        )}
         <Switch mode={mode} onMode={onMode} />
       </div>
 

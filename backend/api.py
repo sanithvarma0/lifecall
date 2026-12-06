@@ -5,7 +5,8 @@
                                  and whether it is inside the prototype's region
     POST /api/intake             a voice intake: a LiveKit room with LifeCall's intake agent in it, and
                                  a token for the browser to join it
-    POST /api/requests           a confirmed request -> request_id; starts the ADK agent run
+    POST /api/requests           a confirmed request -> request_id; starts the ADK agent run (call_mode:
+                                 demo, my_phone or real; backend/judge.py)
     GET  /api/requests/{id}      snapshot: request, ranking, calls and their verified outcomes
     POST /api/requests/{id}/hold approve a hold at a centre that confirmed; resumes the agent
     GET  /api/facilities         centres with map pins and our latest outcome for a need
@@ -26,7 +27,7 @@ from fastapi import APIRouter, HTTPException, Request
 from livekit import api as lkapi
 from pydantic import BaseModel, Field
 
-from backend import store
+from backend import judge, store
 from backend.facilities import GEOCODED
 from backend.intake import IntakeResult, locate, parse
 from backend.sources.eraktkosh import COMPONENT_CODES, GROUP_CODES
@@ -149,16 +150,30 @@ class ConfirmedRequest(BaseModel):
     # simulated_calls). Leave out to use the config, as the console does.
     real_calls: int | None = Field(default=None, ge=0)
     simulated_calls: int | None = Field(default=None, ge=0)
+    # A judge's test mode (backend/judge.py), with site-wide daily caps.
+    call_mode: Literal["demo", "my_phone", "real"] = "demo"
+    judge_phone: str = Field(default="", max_length=20)
+    judge_phone_e164: str = Field(default="", exclude=True)  # set by the API, never by the console
 
 
 @router.post("/api/requests", status_code=201)
 async def create_request(body: ConfirmedRequest, request: Request) -> dict[str, str]:
     if body.group not in GROUP_CODES or body.component not in COMPONENT_CODES:
         raise HTTPException(status_code=422, detail="unknown blood group or component")
+    settings = request.app.state.settings
+    try:
+        body.judge_phone_e164 = judge.admit(body.call_mode, body.judge_phone, settings)
+    except judge.Refused as exc:
+        await asyncio.to_thread(store.audit, {"action": "judge_mode", "allowed": False, "mode": body.call_mode,
+                                              "reason": str(exc)})
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    if body.call_mode != "demo":
+        await asyncio.to_thread(store.audit, {"action": "judge_mode", "allowed": True, "mode": body.call_mode})
     need = {"group": body.group, "component": body.component, "units": body.units}
     request_id = await asyncio.to_thread(store.create_request, {
         "need": need, "area_text": body.area_text, "lat": body.lat, "lng": body.lng, "urgency": body.urgency,
-        "start_language": body.language, "transcript": body.transcript, "status": "confirmed"})
+        "start_language": body.language, "transcript": body.transcript, "status": "confirmed",
+        "call_mode": body.call_mode})
     bus = request.app.state.bus
     bus.publish(request_id, "request.updated", {"status": "confirmed", "need": need, "area": body.area_text})
     request.app.state.start_run(request.app, request_id, need, body)
@@ -228,6 +243,8 @@ async def approve_hold(request_id: str, body: HoldApproval, request: Request) ->
         raise HTTPException(status_code=409, detail="the agent is still working on this request")
     if run.hold_approval is not None:
         raise HTTPException(status_code=409, detail="a hold was already approved for this request")
+    if run.call_mode == "real" and not body.send_without_hold:
+        raise HTTPException(status_code=409, detail="no hold calls to real blood banks in a test: no patient is waiting")
     if availability_call(run, body.facility_id) is None:
         raise HTTPException(status_code=422, detail="this centre has not confirmed the blood is available on a call")
     if body.requester_name.strip() and not body.consent:
@@ -308,5 +325,6 @@ async def safeguards(request: Request) -> dict[str, Any]:
         "answer_expiry_min": raw["availability"]["ttl_min"],
         "keep_days": {name: keep.days for name, keep in store.KEEP.items()},
         "call_log_files_days": int((raw.get("retention") or {}).get("call_log_files_days", 0)),
+        "judge": judge.rules(settings),
         "audit": audit,
     }

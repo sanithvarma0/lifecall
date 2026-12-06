@@ -5,10 +5,12 @@ Only the batch (`place_calls_batch` and `request_hold`) dials, and only through
 `can_dial`. It is a pure function so every rule is tested; the batch writes each decision,
 allowed or refused, to the audit log.
 
-This prototype never dials a real facility. A real call always rings one of the builder's
-own test phones (ALLOWED_NUMBERS, DEMO_ROUTE_PHONE first), and with test mode off nothing is
-dialled at all. Each real call running at the same time takes a different test phone, so two
-real calls ring two phones, never the same one twice.
+By default a real call rings one of the builder's own test phones (ALLOWED_NUMBERS,
+DEMO_ROUTE_PHONE first), and with test mode off nothing is dialled at all. Each real call running
+at the same time takes a different phone, so two real calls ring two phones, never the same one
+twice. A judge (backend/judge.py) may instead have the call ring their own mobile
+(`my_phone`), or ring the real blood bank (`real`): availability calls only, never a hold, and at
+most `judge.real_live_max` real blood-bank calls at once across the site.
 """
 
 from __future__ import annotations
@@ -27,8 +29,8 @@ RETRYABLE = {"no_answer", "busy"}  # call states that allow the single retry
 class DialDecision:
     allowed: bool
     reason: str = ""
-    dial_to: str = ""         # the test phone that will ring (real calls only)
-    answered_by: str = ""     # builder_test_mode | simulated
+    dial_to: str = ""         # the phone that will ring (real calls only)
+    answered_by: str = ""     # builder_test_mode | judge_phone | real_facility | simulated
 
     def audit_entry(self, facility_id: str, request_id: str, mode: Mode) -> dict[str, Any]:
         masked = f"{self.dial_to[:-4]}****" if self.dial_to else ""
@@ -53,14 +55,19 @@ HOLD = "hold_request"
 
 
 def can_dial(facility: dict[str, Any], mode: Mode, *, request_calls: Iterable[dict[str, Any]],
-             lines_in_use: Iterable[str], settings: Settings, kind: str = AVAILABILITY) -> DialDecision:
+             lines_in_use: Iterable[str], settings: Settings, kind: str = AVAILABILITY,
+             call_mode: str = "demo", judge_phone: str = "", facility_phone: str = "",
+             live_real: int = 0) -> DialDecision:
     """Whether this facility may be called for this request now, and how. Checks, in order:
 
     1. The facility is on the allow-list: an active e-RaktKosh blood centre, not do-not-call.
-    2. Test mode is on. This prototype never dials a real facility.
+    2. Test mode is on (the master switch: off, nothing is dialled).
     3. The request has not used up its calls.
     4. At most one call per facility per request, plus one retry after no answer or busy.
-    5. A real call needs a free test phone (one not ringing on another call right now).
+    5. A real call needs a free phone: in `my_phone` mode the judge's (`judge_phone`, checked when
+       the request was admitted); in `real` mode the blood bank's own (`facility_phone`), only for
+       an availability call and only while fewer than `judge.real_live_max` are ringing
+       (`live_real`); otherwise one of the builder's test phones.
     """
     if facility.get("source") != "eraktkosh" or not facility.get("active"):
         return DialDecision(False, "not on the allow-list: only active e-RaktKosh blood centres are called")
@@ -85,6 +92,24 @@ def can_dial(facility: dict[str, Any], mode: Mode, *, request_calls: Iterable[di
     if mode == "simulated":
         return DialDecision(True, "", "", "simulated")
     in_use = set(lines_in_use)
+    if call_mode == "my_phone":
+        if not judge_phone:
+            return DialDecision(False, "no judge's phone for this request")
+        if judge_phone in in_use:
+            return DialDecision(False, "the judge's phone is already on a call")
+        return DialDecision(True, "", judge_phone, "judge_phone")
+    if call_mode == "real":
+        if kind != AVAILABILITY:
+            return DialDecision(False, "real blood banks get availability calls only, never a hold call, in a test")
+        number, valid = normalise_phone(facility_phone or "")
+        if not number or not valid:
+            return DialDecision(False, "no valid phone number for this blood bank")
+        if number in in_use:
+            return DialDecision(False, "this blood bank's number is already on a call")
+        limit = int((settings.raw.get("judge") or {}).get("real_live_max", 3))
+        if live_real >= limit:
+            return DialDecision(False, f"{limit} real blood-bank calls are already ringing; try again shortly")
+        return DialDecision(True, "", number, "real_facility")
     free = [p for p in route_phones(settings) if p not in in_use]
     if not free:
         phones = len(route_phones(settings))

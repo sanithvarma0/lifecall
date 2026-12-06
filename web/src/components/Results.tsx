@@ -78,15 +78,18 @@ export function Answers({ view, requestId, need, pins, focus, onFocus, onNew }: 
                         wide={open || c.callId === lone} focused={focus === c.facilityId} onFocus={onFocus}>
               {canAct && !open && (
                 <div className="tile-actions">
-                  <button className="btn btn-go" onClick={() => setForm({ facilityId: c.facilityId, kind: "hold" })}>
-                    <Hand size={18} aria-hidden /> Ask them to keep it aside
-                  </button>
+                  {/* A real blood bank in a judge's test is never asked to keep blood aside: no patient is waiting. */}
+                  {c.answeredBy !== "real_facility" && (
+                    <button className="btn btn-go" onClick={() => setForm({ facilityId: c.facilityId, kind: "hold" })}>
+                      <Hand size={18} aria-hidden /> Ask them to keep it aside
+                    </button>
+                  )}
                   <button className="btn btn-quiet" onClick={() => setForm({ facilityId: c.facilityId, kind: "details" })}>
                     <Send size={16} aria-hidden /> Just send me the details
                   </button>
                 </div>
               )}
-              {available && !canAct && !view.failed && (
+              {available && !canAct && !view.failed && c.answeredBy !== "real_facility" && (
                 <p className="status-sub">You can ask them to keep it aside as soon as the other calls finish.</p>
               )}
               {canAct && open && (
@@ -228,6 +231,8 @@ function GoHere({ view, pins, onNew }: { view: View; pins: Pin[]; onNew: () => v
           </a>
         )}
         {simulated && <span className="tag-sim">Simulated blood bank: not really called</span>}
+        {(call ?? availability)?.answeredBy === "real_facility" && <span className="tag-sim">Real blood bank, called live</span>}
+        {(call ?? availability)?.answeredBy === "judge_phone" && <span className="tag-sim">Answered on your phone: a test</span>}
       </div>
       <div className="bring">
         <h3>{FACT_LABELS.documents}</h3>

@@ -88,7 +88,10 @@ export const BEHAVIOURS: Record<string, string> = {
 // Who answered. The simulated persona's script name stays out of the label (critique F7); it is
 // kept for the tooltip and the Safeguards note on how the simulation works.
 export function answeredBy(answered: string | undefined): string {
-  return answered === "builder_test_mode" ? "Builder's phone (test mode)" : "Simulated blood bank";
+  if (answered === "builder_test_mode") return "Builder's phone (test mode)";
+  if (answered === "judge_phone") return "Your phone (judge test)";
+  if (answered === "real_facility") return "Real blood bank, called live";
+  return "Simulated blood bank";
 }
 
 /** The script a quote is written in, so it gets the right lang attribute and font. */

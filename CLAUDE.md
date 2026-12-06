@@ -43,7 +43,8 @@ Key pieces that span several files:
 - **Ranking and widening**: design §5 (score formula, batch size 6, stop at 2 confirmations, retry once on no answer).
 
 ## Rules that must hold
-- **Test mode is on by default.** Every dial and SMS goes to `DEMO_ROUTE_PHONE`, labelled "answered by builder (test mode)" or "simulated blood bank". The switch is PIN-locked (`TEST_MODE_PIN`). **Never call real blood banks or hospitals during development or the demo**, and never present simulated answers as real facilities.
+- **Test mode is on by default.** Every dial and SMS goes to `DEMO_ROUTE_PHONE`, labelled "answered by builder (test mode)" or "simulated blood bank". The switch is PIN-locked (`TEST_MODE_PIN`). **Never call real blood banks or hospitals during development**, and never present simulated answers as real facilities.
+- **Judge modes (builder's decision, 6 Dec; `backend/judge.py`)** are the only exception: from the console's "Who answers" pop-up, with no PIN (only judges get the link), a visitor may have their own mobile ring (`my_phone`), or have up to 3 real blood banks phoned (`real`) with the `blood_bank_test_check` kind: an AI's enquiry that never claims a patient is waiting, never a hold call. Keep the site-wide caps in `config.yaml` (`judge:`) and in `can_dial()`.
 - **Only `place_calls_batch` / `request_hold` may dial, and only through `can_dial()`** (allow-list, approval, rate limits, cool-down, do-not-call, max calls per request). Only the messages module sends SMS/WhatsApp, through `can_message()`.
 - **The model decides; code guards.** Put in code only what must never go wrong: who may be dialled, that facts quote real transcript lines, and that a call can't end before its outcome is known.
 - The agent never claims to be human, never negotiates price (it only records charges if stated), and never gives medical advice or suggests substitute blood groups or components.

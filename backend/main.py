@@ -41,7 +41,16 @@ def start_agent_run(app: FastAPI, request_id: str, need: dict[str, Any], body: A
     real = batch["real_calls"] if body.real_calls is None else min(body.real_calls, batch["real_calls"])
     simulated = (batch["simulated_calls"] if body.simulated_calls is None
                  else min(body.simulated_calls, batch["size"] - real))
-    run = Run(request_id, need, body.lat, body.lng, body.language, on_event, real=real, simulated=simulated)
+    # A judge's test mode (backend/judge.py), admitted by the API: their own phone rings for the
+    # top centre with simulated ones alongside; or real blood banks only.
+    mode = getattr(body, "call_mode", "demo")
+    judge_rules = settings.raw.get("judge") or {}
+    if mode == "my_phone":
+        real, simulated = 1, int(judge_rules.get("phone_simulated", 2))
+    elif mode == "real":
+        real, simulated = int(judge_rules.get("real_per_request", 3)), 0
+    run = Run(request_id, need, body.lat, body.lng, body.language, on_event, real=real, simulated=simulated,
+              call_mode=mode, judge_phone=getattr(body, "judge_phone_e164", ""))
     text = (f"Request {request_id} is confirmed: {need['units']} units of {need['group']} {need['component']}, "
             f"urgency {body.urgency}, near {body.area_text}. Find it.")
 

@@ -41,6 +41,8 @@ class Run:
     on_event: Callable[[str, dict[str, Any]], None]
     real: int
     simulated: int
+    call_mode: str = "demo"  # backend/judge.py: demo | my_phone | real
+    judge_phone: str = ""
     found: list[dict[str, Any]] = field(default_factory=list)
     hints: dict[str, Hint] = field(default_factory=dict)
     ranked: list[Ranked] = field(default_factory=list)
@@ -66,8 +68,21 @@ def availability_call(run: Run, facility_id: str) -> dict[str, Any] | None:
     return None
 
 
+ANSWERED_BY = {"builder_test_mode": "builder (test mode)", "judge_phone": "the judge, on their own phone (test mode)",
+               "real_facility": "the real blood bank (a live enquiry call)", "simulated": "simulated blood bank"}
+
+
 def answered_by(call: dict[str, Any]) -> str:
-    return "builder (test mode)" if call["mode"] == "real" else "simulated blood bank"
+    """Who answered the call, in words for the agent and the summary."""
+    return ANSWERED_BY.get(call.get("answered_by", ""),
+                           "builder (test mode)" if call["mode"] == "real" else "simulated blood bank")
+
+
+def planned_answerer(run: Run, i: int) -> str:
+    """Who will answer the batch's i-th call, before it is placed."""
+    if i >= run.real:
+        return ANSWERED_BY["simulated"]
+    return ANSWERED_BY[{"my_phone": "judge_phone", "real": "real_facility"}.get(run.call_mode, "builder_test_mode")]
 
 
 RUNS: dict[str, Run] = {}
@@ -149,8 +164,9 @@ async def rank_facilities(request_id: str) -> dict:
 
 async def place_calls_batch(request_id: str, facility_ids: list[str]) -> dict:
     """Start one batch of phone calls, all at the same time, to the given centres in ranked order.
-    Every call is checked by the dialling guard first. In test mode the first calls ring the
-    builder's test phone and the rest are answered by simulated blood banks.
+    Every call is checked by the dialling guard first. The first calls ring a real phone (the
+    builder's test phone, a judge's own phone, or in a judge's real test the blood bank itself) and
+    the rest are answered by simulated blood banks.
 
     Args:
         request_id: The request being handled.
@@ -172,7 +188,8 @@ async def place_calls_batch(request_id: str, facility_ids: list[str]) -> dict:
     settings = get_settings()
     s = settings.secrets
     lk = api.LiveKitAPI(s.livekit_url, s.livekit_api_key, s.livekit_api_secret)
-    run.batch = BatchState(request_id, run.need, run.language, settings, lk, run.on_event)
+    run.batch = BatchState(request_id, run.need, run.language, settings, lk, run.on_event,
+                           call_mode=run.call_mode, judge_phone=run.judge_phone)
 
     async def go() -> list[dict[str, Any]]:
         try:
@@ -183,7 +200,7 @@ async def place_calls_batch(request_id: str, facility_ids: list[str]) -> dict:
     run.batch_task = asyncio.create_task(go())
     await asyncio.to_thread(store.update_request, request_id, {"status": "calling"})
     planned = [{"facility_id": e["facility"]["id"], "name": e["facility"]["name"],
-                "answered_by": "builder (test mode)" if i < run.real else "simulated blood bank"}
+                "answered_by": planned_answerer(run, i)}
                for i, e in enumerate(entries[:size])]
     return {"started": planned, "not_called": [{"facility_id": fid, "reason": "not among the centres found"}
                                                for fid in unknown]}
@@ -235,6 +252,8 @@ async def request_hold(request_id: str, facility_id: str) -> dict:
         The hold call's verified outcome (hold_confirmed, hold_refused, ...) and its confirmed facts.
     """
     run = _run(request_id)
+    if run.call_mode == "real":
+        return {"refused": "no hold calls to real blood banks in a test: no patient is waiting"}
     approval = run.hold_approval
     if not approval or approval["facility_id"] != facility_id:
         return {"refused": "the coordinator has not approved a hold at this centre"}

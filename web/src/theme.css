@@ -147,6 +147,8 @@ p, li, dd { text-wrap: pretty; }
   font-size: var(--fs-sm); font-weight: 650;
 }
 .testmode.off { color: var(--red); background: var(--red-wash); }
+.testmode.judge { color: var(--text); background: rgba(255, 255, 255, 0.09); border: 1px solid var(--amber); }
+.narrow-only { display: none; }
 .topbar .btn-link { min-height: 40px; padding: 0 8px; font-size: var(--fs-sm); }
 
 /* ---------- layout: wide screens float the rails over a full-bleed map ---------- */
@@ -511,6 +513,23 @@ p, li, dd { text-wrap: pretty; }
   background: var(--glass-strong); border: 1px solid var(--glass-edge); border-radius: var(--r-lg); box-shadow: var(--shadow);
 }
 .sg::backdrop { background: rgba(3, 5, 8, 0.72); backdrop-filter: blur(6px); }
+/* The call-mode pop-up: a narrow Safeguards-style dialog with three choices. */
+.cm { width: min(560px, calc(100vw - 24px)); }
+.cm h1 { font-size: var(--fs-lg); }
+.cm-options { border: 0; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cm-opt { display: grid; grid-template-columns: auto auto 1fr; gap: 12px; align-items: start; padding: 14px 16px;
+          border-radius: var(--r-md); background: var(--well); border: 1px solid var(--well-edge); cursor: pointer; }
+.cm-opt.on { border-color: var(--amber); background: var(--amber-wash); }
+.cm-opt input { margin-top: 3px; accent-color: var(--amber); }
+.cm-opt > svg { margin-top: 1px; color: var(--muted); }
+.cm-opt.on > svg { color: var(--amber); }
+.cm-opt small { color: var(--muted); font-weight: 500; }
+.cm-opt span span { display: block; margin-top: 4px; color: var(--muted); font-size: var(--fs-sm); }
+.cm-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.cm-fields label { display: grid; gap: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.cm-fields input { min-height: 44px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--well-edge);
+                   background: rgba(0, 0, 0, 0.3); color: var(--text); font: inherit; }
+.cm .btn-primary { justify-self: start; }
 .sg-in { padding: 26px; display: grid; gap: 18px; }
 .sg header { display: flex; align-items: center; gap: 12px; }
 .sg h1 { font-size: var(--fs-xl); font-weight: 750; display: flex; align-items: center; gap: 10px; }
@@ -572,6 +591,8 @@ p, li, dd { text-wrap: pretty; }
   .panel, .gohere, .example { padding: 18px; }
   .agent { padding: 2px 18px; }
   .wide-only { display: none; }
+  .narrow-only { display: inline; }
+  .topbar .btn-link + .btn-link { margin-left: 0; }
   .example { display: none; }
   /* The map key belongs to the map: on a phone it shows over the bigger map only, so the answer
      comes straight after the strip. Tiles carry the same colours and numbers as the pins. */

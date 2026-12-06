@@ -140,15 +140,19 @@ def build_batch(ranked: list[Ranked], by_id: dict[str, dict[str, Any]], n: int, 
         if len(batch) >= n:
             break
         facility = by_id[entry.facility_id]
-        status, open_now = None, None
+        status, open_now, phone = None, None, ""
         if facility.get("place_id") and places is not None:
             try:
                 contact = places.contact(facility["place_id"])
                 status = contact.get("businessStatus")
                 open_now = (contact.get("currentOpeningHours") or {}).get("openNow")
+                phone = contact.get("internationalPhoneNumber") or ""
             except Exception:  # noqa: BLE001
                 status = None
         if status == "CLOSED_PERMANENTLY":
             continue
-        batch.append({"facility": facility, "rank": entry, "business_status": status, "open_now": open_now})
+        # The phone is Places' fresh number, kept only for this batch (Places terms); a real call
+        # in a judged test dials it, else e-RaktKosh's number.
+        batch.append({"facility": facility, "rank": entry, "business_status": status, "open_now": open_now,
+                      "phone": phone})
     return batch

@@ -13,6 +13,7 @@ import { api, type Confirmed, type Intake, type Lang } from "../api";
 import { COMPONENT_HELP, COMPONENTS, GROUPS, LANGUAGES, label } from "../labels";
 import { geoState, placeLabel, type Place, type Where } from "../place";
 import { WhereCard } from "./Where";
+import { modeFields, useCallMode } from "../callMode";
 
 const NEEDED = ["group", "component", "units"] as const;
 const EXAMPLE = "O negative, 2 units PRBC";
@@ -167,6 +168,7 @@ export function RequestPanel({ onConfirmed, onPreview }: {
       const body: Confirmed = {
         group: intake.group!, component: intake.component!, units: intake.units!, area_text: placeLabel(place),
         lat: place.lat, lng: place.lng, urgency: intake.urgency, language, transcript: heard,
+        ...modeFields(useCallMode.getState()),
       };
       onConfirmed((await api.create(body)).request_id);
     } catch (err) {

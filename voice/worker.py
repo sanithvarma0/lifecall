@@ -126,7 +126,9 @@ class CallLog:
 
 def call_record(settings: Settings, meta: dict[str, Any]) -> ConversationRecord:
     need = meta["need"]
-    shareable = {"blood group": need["group"], "component": need["component"], "units needed": str(need["units"])}
+    # A real blood bank in a judged test is told no patient is waiting, so nothing is "needed".
+    units_label = "units to ask about" if meta.get("kind") == "blood_bank_test_check" else "units needed"
+    shareable = {"blood group": need["group"], "component": need["component"], units_label: str(need["units"])}
     facility = meta.get("facility") or {}
     if facility.get("name"):
         shareable["blood bank being called"] = facility["name"]
