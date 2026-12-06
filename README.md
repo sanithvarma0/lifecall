@@ -2,13 +2,13 @@
 
 **Build with Google Gemini** hackathon, PS 04 (Open Innovation: Real-World Voice AI). Team *E Nagaraniki Em Aindi*.
 
-**Try it:** https://34-100-238-185.sslip.io (no sign-in; test mode, simulated blood banks only)
+**Try it:** https://34-100-238-185.sslip.io (no sign-in; test mode). Simulated blood banks by default; judges can pick "Ring my phone" or "Real blood banks" in the **Who answers** pop-up (see [Safety first](#safety-first-test-mode)).
 
 ## The problem
 In an emergency in India, a family that needs blood still has to phone one blood bank after another. The national stock portal (e-RaktKosh) is often hours out of date, so the only reliable answer is a phone call, made while the family is also trying to look after the patient.
 
 ## What LifeCall does
-1. **You say what you need**, in Telugu, Hindi or English: "B positive 3 units PRBC kavali, Kukatpally daggara". Gemini reads it into blood group, component, units and place, and you confirm.
+1. **You tell LifeCall what you need**, by voice, in Telugu, Hindi or English. It talks with you (Gemini Live), asks only for what is missing (group with +/−, the kind of blood the doctor wrote, units), stays in your language, and reads the request back. You can also type it ("B positive 3 units PRBC kavali, Kukatpally daggara"). Nothing is called until you tap Confirm.
 2. **It finds licensed blood centres nearby** from the government's e-RaktKosh directory and ranks them, using portal stock only as a hint.
 3. **It phones several at the same time** with Gemini Live, in Telugu, Hindi or English, following the language the blood bank speaks. Each call asks: is it available, how many units, and what must the family bring.
 4. **It keeps only what it can prove.** After each call, every fact must quote the blood bank's own words from the transcript, and code checks the quote and the numbers. Anything else is shown as "not confirmed".
@@ -30,13 +30,13 @@ The console shows it all live: the map, each call's transcript as it happens, th
 flowchart LR
   U[Family / coordinator<br/>browser] -->|HTTPS, live events SSE| C[Caddy on a<br/>Compute Engine VM]
   C --> API[FastAPI API]
-  API --> I[Intake<br/>Gemini 3.8 Flash<br/>structured output]
+  API --> I[Voice intake: Gemini 3.8 Live<br/>typed intake: Gemini 3.8 Flash<br/>structured output]
   API --> A[ADK coordinator agent<br/>Gemini 3.8 Flash]
   A -->|tools| T[find, rank, place_calls_batch,<br/>wait_for_results, request_hold,<br/>notify_requester]
   T -->|can_dial| LK[LiveKit Cloud rooms]
   LK --> W[Caller worker<br/>Gemini 3.8 Live]
   LK --> S[Simulated blood bank worker<br/>Gemini 3.8 Live]
-  LK -. test mode: builder phone only .-> TW[Twilio SIP] -.-> PH[Phone]
+  LK -. builder or judge phone, or a real blood bank in judge mode .-> TW[Twilio SIP] -.-> PH[Phone]
   W -->|transcript| V[Verifier<br/>Gemini 3.8 Flash + code checks]
   V --> FS[(Firestore)]
   T -->|can_message| SMS[Twilio SMS<br/>preview on the public site]
@@ -54,7 +54,8 @@ flowchart LR
 |---|---|---|
 | Phone calls | Gemini 3.8 Live (native audio) | Speaks and listens on each call in Telugu, Hindi or English; records facts with tools while it talks; handles interruptions |
 | Simulated blood banks | Gemini 3.8 Live | Plays a blood-bank desk with a set behaviour (has stock, none today, short answers, agrees to a hold…) |
-| Request intake | Gemini 3.8 Flash, structured output | Typed or spoken request → group, component, units, place |
+| Request intake (voice) | Gemini 3.8 Live | A conversation with the requester: asks for what is missing, saves each detail with a tool (code checks the values), keeps their language, reads the request back |
+| Request intake (typed) | Gemini 3.8 Flash, structured output | Typed request → group, component, units, place |
 | Coordinator | Gemini 3.8 Flash via **ADK** | Plans the search, calls the tools, writes the ranked summary (its numbers are checked in code) |
 | Verifier | Gemini 3.8 Flash, structured output | Transcript → outcome and facts, each with the quote and line it came from; code then confirms or rejects each one |
 | Evals | Gemini 3.8 Flash | Plays the blood bank in text-mode regression calls, and judges each transcript |
@@ -75,8 +76,10 @@ The older Govt. Blood Bank Directory on data.gov.in was not used: its record is 
 | Part | Status |
 |---|---|
 | Blood-centre list and stock hints | **Real**, live from e-RaktKosh |
-| Calls on the public site | **Simulated** blood banks (Gemini Live), labelled |
-| Calls in the builder's tests | **Real** phone calls over Twilio, to the builder's own phone only |
+| Calls on the public site | **Simulated** blood banks (Gemini Live), labelled, unless a judge picks a live test |
+| "Ring my phone" (judges) | **Real** phone call over Twilio to the judge's own mobile; the judge plays the blood bank; labelled "Your phone (judge test)" |
+| "Real blood banks" (judges) | **Real** calls to up to 3 licensed centres, as an AI's enquiry with no patient claimed; labelled "Real blood bank, called live" |
+| Calls in the builder's tests | **Real** phone calls over Twilio, to the builder's own phone |
 | Verification, ranking, hold, SMS text | **Real** code, the same for simulated and real calls |
 | SMS | Built for real; **preview only** on the public site (one real test SMS was delivered on 5 Dec) |
 
@@ -104,9 +107,9 @@ LifeCall reuses parts of two earlier projects by the same builder. The problem, 
 ## Safeguards
 The console's **Safeguards** screen shows these rules with their live values, plus the latest audit-log decisions.
 
-- **Test mode, PIN-locked.** No real facility is ever dialled. With test mode off, every call is refused. The public site places 0 real calls per request; the API cannot be asked for more.
+- **Test mode, PIN-locked.** With test mode off, every call is refused. By default a request places 0 real calls. The only exceptions are the judges' two live tests, each with site-wide daily caps in code: a judge's own Indian mobile (5 a day per number, 15 in all), or up to 3 real blood banks per request (at most 3 ringing at once, 8 requests a day), never with a hold call.
 - **Dial allow-list.** Only licensed, active e-RaktKosh blood centres can be called; centres that asked not to be called are skipped. At most 8 calls per request, one per centre, retried once only after no answer or busy. Every dial and SMS decision, allowed or refused, is written to an audit log.
-- **AI disclosure.** The caller is an AI assistant acting for the family. It never claims to be human, and when asked who it is, it says it is an AI assistant. It does not open the call by saying so: the builder's judgement is that a busy blood-bank desk is likely to hang up on a call that starts with "I am an AI", and in an emergency a lost call costs the family time. So it asks about the blood first and tells them it is an AI as soon as they ask.
+- **AI disclosure.** The caller is an AI assistant acting for the family. It never claims to be human, and when asked who it is, it says it is an AI assistant. It does not open the call by saying so: the builder's judgement is that a busy blood-bank desk is likely to hang up on a call that starts with "I am an AI", and in an emergency a lost call costs the family time. So it asks about the blood first and tells them it is an AI as soon as they ask. On a judge's **Real blood banks** test it is different: it opens by saying it is an AI assistant from LifeCall with an enquiry, never says or suggests that a patient is waiting (if asked, it says plainly that none is), never asks them to keep blood aside, and ends at once if they would rather not answer.
 - **No price talk, no medical advice.** It never negotiates or asks about price (it only notes a charge they mention), and never suggests another blood group or component.
 - **Grounded answers.** No fact appears without the blood bank's own words. Code checks each quote against the transcript line and each number or yes/no against those words, in all three languages. The portal's stock figure is never shown as an answer.
 - **A hold is a request.** It is asked only after the coordinator approves it, only at a centre that confirmed the blood on a call, and it counts as held only if the centre's own words say so. The SMS lists the documents the centre asked for; the blood is issued through the centre's own process.
@@ -126,7 +129,7 @@ Measured on real and simulated calls from the VM (5–6 Dec):
 
 ## Evals
 - **Regression:** 14 scenarios, each one something that went wrong on a test call (a bad line, a joke first, a wrong number, teasing, an answer with no number, an offer of another blood group, hold agreed and refused…). Each replays as a text call through the same conversation code the phone calls use, against a Gemini blood bank, and Gemini judges the transcript against plain-language checks. Full run on 6 Dec: **13 of 14 passed**; the one miss (`bad_line`: asked to repeat, the agent reused its words instead of rephrasing) passed on both re-runs.
-- **Tests:** 336 Python and 6 console tests, no network: the dial and SMS guards, the verifier's quote and number checks in three languages, call-ending rules, the hold flow and the API.
+- **Tests:** 360 Python and 17 console tests, no network: the dial and SMS guards, the judge modes' caps, the verifier's quote and number checks in three languages, call-ending rules, the hold flow and the API.
 
 ## Unit economics
 An **estimate** for one search with 6 real calls, 1 hold call and 1 SMS, from official list prices (6 Dec 2026) and call sizes measured on the VM (median call 48 s, 3 replies from the blood bank). Per-call usage logging is not built yet, so token counts are worked out from those sizes.
