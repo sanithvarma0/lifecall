@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LcEvent } from "./api";
-import { buildView, kpis } from "./view";
+import { buildView, centres, keptUntil, kpis, statusLine } from "./view";
 
 let seq = 0;
 const ev = (type: string, payload: Record<string, unknown>, at = "2026-12-05T09:00:00Z", call_id: string | null = null) =>
@@ -69,5 +69,34 @@ describe("the hold", () => {
   it("does not count a hold call as a centre confirming", () => {
     expect(view.calls.map((c) => c.kind)).toEqual(["blood_bank_availability", "hold_request"]);
     expect(kpis(view, Date.parse("2026-12-05T09:05:00Z")).confirmed).toBe(1);
+  });
+});
+
+describe("the status line and centre order", () => {
+  const base = [
+    ev("request.updated", { status: "confirmed" }),
+    ev("call.queued", { call_id: "a", facility_id: "fa", facility: "Alpha", mode: "simulated" }),
+    ev("call.queued", { call_id: "b", facility_id: "fb", facility: "Beta", mode: "simulated" }),
+    ev("call.status", { call_id: "a", status: "in_progress" }),
+    ev("call.status", { call_id: "b", status: "in_progress" }),
+  ];
+
+  it("says how many centres are being called", () => {
+    expect(statusLine(buildView(base), "Kukatpally")).toEqual({ text: "Calling 2 blood centres", tone: "calling" });
+  });
+
+  it("puts a confirmed centre first and says it has the blood", () => {
+    const view = buildView([...base,
+      ev("call.outcome", { call_id: "b", outcome: "available", facts: [{ name: "units", value: "3", quote: "3 ఉన్నాయి" }] }),
+      ev("call.outcome", { call_id: "a", outcome: "not_available", facts: [] }),
+    ]);
+    expect(centres(view).map((c) => c.facility)).toEqual(["Beta", "Alpha"]);
+    expect(statusLine(view, "Kukatpally")).toEqual({ text: "1 centre has your blood.", tone: "ok" });
+  });
+
+  it("turns a verified hold length into a clock time", () => {
+    expect(keptUntil("2 hours", "2026-12-05T20:46:00Z")).toBe(
+      new Date(Date.parse("2026-12-05T22:46:00Z")).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+    expect(keptUntil("till evening", "2026-12-05T20:46:00Z")).toBeNull();
   });
 });

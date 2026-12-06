@@ -11,6 +11,16 @@ export const COMPONENTS: [string, string][] = [
   ["platelets_rdp", "Platelets, RDP"], ["ffp", "Fresh frozen plasma"], ["cryo", "Cryoprecipitate"],
 ];
 
+// One line each, for a family member who has only the doctor's words (critique F30).
+export const COMPONENT_HELP: Record<string, string> = {
+  PRBC: "Red cells with most of the plasma removed; the usual ask after blood loss or for anaemia.",
+  whole_blood: "Blood as donated, nothing separated.",
+  platelets_sdp: "Platelets from one donor by machine (single donor platelets); one bag is a full dose.",
+  platelets_rdp: "Platelets separated from ordinary donations (random donor platelets); several bags make a dose.",
+  ffp: "The liquid part of blood, frozen; helps blood clot.",
+  cryo: "A concentrate made from plasma, rich in clotting factors.",
+};
+
 export const LANGUAGES: [string, string][] = [["te", "Telugu"], ["hi", "Hindi"], ["en", "English"]];
 
 export const label = (pairs: [string, string][], code: string | null | undefined) =>
@@ -20,7 +30,7 @@ export const FACT_LABELS: Record<string, string> = {
   available: "In stock",
   units: "Units",
   hold_possible: "Will hold",
-  hold_until: "Hold until",
+  hold_until: "Kept aside for",
   documents: "Bring",
   contact_person: "Spoke to",
   charges_mentioned: "Charges mentioned",
@@ -56,12 +66,12 @@ export const STATUSES: Record<string, string> = {
 
 export const TOOLS: Record<string, string> = {
   find_facilities: "Finding licensed blood centres nearby",
-  fetch_stock_hints: "Reading e-RaktKosh stock (hint only)",
+  fetch_stock_hints: "Reading the government portal's stock (a hint for ranking, not an answer)",
   rank_facilities: "Ranking the centres",
   place_calls_batch: "Placing the calls in parallel",
   wait_for_results: "Waiting for verified answers",
-  request_hold: "Calling back to ask for a hold",
-  notify_requester: "Sending the family the details by SMS",
+  request_hold: "Calling back to ask them to keep the units aside",
+  notify_requester: "Preparing your SMS with the address and what to bring",
 };
 
 export const BEHAVIOURS: Record<string, string> = {
@@ -75,9 +85,17 @@ export const BEHAVIOURS: Record<string, string> = {
   hold_refuses: "units just issued",
 };
 
-export function answeredBy(answered: string | undefined, behaviour?: string | null): string {
-  if (answered === "builder_test_mode") return "Answered by builder (test mode)";
-  return `Simulated blood bank${behaviour ? ` · ${BEHAVIOURS[behaviour] ?? behaviour}` : ""}`;
+// Who answered. The simulated persona's script name stays out of the label (critique F7); it is
+// kept for the tooltip and the Safeguards note on how the simulation works.
+export function answeredBy(answered: string | undefined): string {
+  return answered === "builder_test_mode" ? "Builder's phone (test mode)" : "Simulated blood bank";
+}
+
+/** The script a quote is written in, so it gets the right lang attribute and font. */
+export function scriptLang(text: string): "te" | "hi" | "en" {
+  if (/[\u0C00-\u0C7F]/.test(text)) return "te";
+  if (/[\u0900-\u097F]/.test(text)) return "hi";
+  return "en";
 }
 
 export function mmss(ms: number): string {

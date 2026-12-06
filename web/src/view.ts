@@ -22,6 +22,7 @@ export interface CallView {
   notConfirmed: string[];
   simulated: boolean;
   kind: string;
+  verifiedAt: string | null;
 }
 
 export interface Step { tool: string; status: string; at: string; result?: string }
@@ -70,7 +71,7 @@ function callOf(view: View, e: LcEvent): CallView {
   if (!call) {
     call = { callId: id, facilityId: e.payload.facility_id ?? "", facility: e.payload.facility ?? "", answeredBy: "",
              behaviour: null, status: "queued", lines: [], liveFacts: [], outcome: null, summary: "", facts: [],
-             notConfirmed: [], simulated: false, kind: e.payload.kind ?? AVAILABILITY };
+             notConfirmed: [], simulated: false, kind: e.payload.kind ?? AVAILABILITY, verifiedAt: null };
     view.calls.push(call);
   }
   return call;
@@ -126,6 +127,7 @@ export function apply(view: View, e: LcEvent): View {
       call.notConfirmed = p.not_confirmed ?? [];
       call.simulated = !!p.simulated;
       if (p.kind) call.kind = p.kind;
+      call.verifiedAt = e.at;
       if (p.outcome === "available" && !view.firstConfirmedAt) view.firstConfirmedAt = e.at;
       break;
     }
@@ -177,4 +179,69 @@ export function kpis(view: View, now: number) {
     toFirst: start && first ? first - start : null,
     elapsed: start ? (view.summary ? null : now - start) : null,
   };
+}
+
+/** Each centre's latest availability call, best first: confirmed (most units first), then calls
+ *  still running, then the rest. Hold calls are left out; the hold card shows them. */
+export function centres(view: View): CallView[] {
+  const latest = new Map<string, CallView>();
+  for (const c of view.calls) if (c.kind === AVAILABILITY) latest.set(c.facilityId || c.callId, c);
+  const units = (c: CallView) => Number(c.facts.find((f) => f.name === "units")?.value) || 0;
+  const rank = (c: CallView) => (c.outcome === "available" ? 0 : c.outcome == null ? 1 : 2);
+  return [...latest.values()].sort((a, b) => rank(a) - rank(b) || units(b) - units(a));
+}
+
+export function holdCall(view: View): CallView | null {
+  return view.calls.findLast((c) => c.kind === HOLD) ?? null;
+}
+
+/** The request has its answer: a centre kept the units aside, or the details were sent without a hold. */
+export function holdDone(view: View): boolean {
+  const hold = view.hold;
+  return !!hold && (hold.status === "held" || (hold.withoutHold && !!view.sms));
+}
+
+/** A centre's number on the map (its rank), or 0 when it was not ranked. */
+export function rankOf(view: View, facilityId: string): number {
+  return view.ranked.findIndex((r) => r.facility_id === facilityId) + 1;
+}
+
+export type Tone = "idle" | "calling" | "ok" | "no" | "error";
+
+/** One plain sentence for where the request stands (critique F8), and its tone. */
+export function statusLine(view: View, place: string): { text: string; tone: Tone } {
+  if (view.failed) return { text: "The search stopped before it finished.", tone: "error" };
+  const hold = view.hold;
+  if (hold) {
+    const at = hold.facility || "the centre";
+    if (hold.status === "held") return { text: `${at} is keeping the units aside for you.`, tone: "ok" };
+    if (hold.withoutHold && view.sms) return { text: `Details ready for ${at}. They are not keeping it aside.`, tone: "ok" };
+    if (hold.status === "calling") return { text: `Calling ${at} back to ask them to keep it aside…`, tone: "calling" };
+    if (["not_held", "refused", "failed"].includes(hold.status))
+      return { text: `${at} could not keep it aside.`, tone: "no" };
+    return { text: `Asking ${at} to keep it aside…`, tone: "calling" };
+  }
+  const list = centres(view);
+  const confirmed = list.filter((c) => c.outcome === "available").length;
+  const live = list.filter((c) => c.outcome == null && LIVE.has(c.status)).length;
+  if (live > 0) {
+    const yes = confirmed ? ` · ${confirmed} confirmed so far` : "";
+    return { text: `Calling ${live} blood centre${live === 1 ? "" : "s"}${yes}`, tone: "calling" };
+  }
+  if (view.summary || (list.length > 0 && list.every((c) => c.outcome != null))) {
+    return confirmed
+      ? { text: `${confirmed} centre${confirmed === 1 ? " has" : "s have"} your blood.`, tone: "ok" }
+      : { text: "No centre confirmed it on the calls.", tone: "no" };
+  }
+  if (view.status) return { text: `Finding licensed blood centres near ${place}…`, tone: "calling" };
+  return { text: "Opening your request…", tone: "idle" };
+}
+
+/** "until 4:16 am" from a verified hold length ("2 hours") and when the hold call was verified. */
+export function keptUntil(length: string | undefined, verifiedAt: string | null): string | null {
+  if (!length || !verifiedAt) return null;
+  const m = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|minutes?|mins?)/i.exec(length);
+  if (!m) return null;
+  const ms = Number(m[1]) * (m[2].toLowerCase().startsWith("h") ? 3_600_000 : 60_000);
+  return new Date(Date.parse(verifiedAt) + ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }

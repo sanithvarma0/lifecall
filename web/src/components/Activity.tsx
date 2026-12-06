@@ -1,81 +1,174 @@
-// What is happening now: the ADK agent's steps (HLD section 4 step 5: "so the judges can see the
-// agent working") and one tile per call, with its label, status, running transcript, the facts
-// recorded live, and then its verified facts with their quotes.
+// What is happening: the ADK agent's steps (one tap away, for judges: HLD section 4 step 5), and one
+// bento tile per centre. A tile leads with the answer in the blood bank's own words (Principle 1:
+// proof before reassurance), then the other verified facts, then the call itself, with the quoted
+// words marked in the transcript.
 
-import { Bot, CheckCircle2, Circle, Loader2, PhoneCall, ShieldCheck } from "lucide-react";
-import { FACT_LABELS, OUTCOMES, STATUSES, TOOLS, answeredBy } from "../labels";
-import { GOOD, HOLD, LIVE, type CallView, type Hint, type Step } from "../view";
+import type { ReactNode } from "react";
+import { Bot, CheckCircle2, ChevronDown, Loader2, ShieldCheck } from "lucide-react";
+import { BEHAVIOURS, FACT_LABELS, OUTCOMES, STATUSES, TOOLS, answeredBy, scriptLang } from "../labels";
+import { LIVE, type CallView, type Hint, type Step, type VerifiedFact } from "../view";
 
-export function AgentSteps({ steps }: { steps: Step[] }) {
-  if (!steps.length) return null;
+export function AgentSteps({ steps, notices, requestId }: { steps: Step[]; notices: string[]; requestId: string }) {
+  if (!steps.length && !notices.length) return null;
+  const running = steps.findLast((s) => s.status !== "done");
   return (
-    <section className="panel steps">
-      <h2><Bot size={16} /> Agent (Gemini, ADK)</h2>
+    <details className="agent glass">
+      <summary>
+        <Bot size={18} aria-hidden />
+        <span>See what the agent did <small>· Gemini, ADK</small></span>
+        <ChevronDown className="chev" size={18} aria-hidden />
+      </summary>
+      {running && <p className="sr-only">Now: {TOOLS[running.tool] ?? running.tool}</p>}
       <ol>
         {steps.map((s, i) => (
           <li key={i} className={s.status}>
-            {s.status === "done" ? <CheckCircle2 size={15} /> : <Loader2 className="spin" size={15} />}
+            {s.status === "done" ? <CheckCircle2 size={16} aria-hidden /> : <Loader2 className="spin" size={16} aria-hidden />}
             <span>{TOOLS[s.tool] ?? s.tool}</span>
           </li>
         ))}
       </ol>
-    </section>
+      {notices.map((n, i) => <p key={i} className="notice">{n}</p>)}
+      <p className="ref">Reference: {requestId}</p>
+    </details>
   );
 }
 
-export function CallTile({ call, hint }: { call: CallView; hint?: Hint }) {
-  const verified = call.outcome != null;
-  const live = LIVE.has(call.status) && !verified;
+type Tone = "calling" | "ok" | "no" | "idle";
+
+function tone(call: CallView): Tone {
+  if (call.outcome == null) return LIVE.has(call.status) ? "calling" : "idle";
+  if (call.outcome === "available" || call.outcome === "hold_confirmed") return "ok";
+  if (call.outcome === "not_available" || call.outcome === "hold_refused") return "no";
+  return "idle";
+}
+
+/** The fact a tile leads with, and the words it reads as. */
+function headline(call: CallView): { text: string; fact: VerifiedFact | null } {
+  const find = (n: string) => call.facts.find((f) => f.name === n) ?? null;
+  if (call.outcome === "available") {
+    const units = find("units");
+    const n = units ? Number(units.value) : NaN;
+    if (units) return { text: Number.isFinite(n) ? `${n} unit${n === 1 ? "" : "s"} in stock` : `${units.value} in stock`, fact: units };
+    return { text: "In stock", fact: find("available") };
+  }
+  if (call.outcome === "not_available") return { text: "None in stock", fact: find("available") };
+  if (call.outcome === "hold_confirmed") {
+    const held = find("units_held");
+    return { text: held ? `Keeping ${held.value} aside` : "Keeping it aside", fact: held ?? find("hold_confirmed") };
+  }
+  if (call.outcome) return { text: OUTCOMES[call.outcome] ?? call.outcome, fact: null };
+  return { text: STATUSES[call.status] ?? call.status, fact: null };
+}
+
+export function Quote({ fact, caption }: { fact: VerifiedFact; caption?: string }) {
   return (
-    <article className={`tile ${live ? "live" : ""} ${verified ? `done ${GOOD.has(call.outcome!) ? "ok" : "no"}` : ""}`}>
-      <header>
-        <PhoneCall size={15} />
-        <h3>{call.kind === HOLD && <span className="kind">Hold call · </span>}{call.facility}</h3>
-        <span className={`status ${call.status}`}>
-          {live && <Circle size={8} fill="currentColor" />}
-          {verified ? OUTCOMES[call.outcome!] ?? call.outcome : STATUSES[call.status] ?? call.status}
-        </span>
-      </header>
-      <p className={`who ${call.simulated ? "sim" : "real"}`}>{answeredBy(call.answeredBy, call.behaviour)}</p>
-      {hint && (
-        <p className="portal">Portal hint (not an answer): e-RaktKosh {hint.available ? `shows ${hint.units ?? "some"} unit${hint.units === 1 ? "" : "s"}` : "shows none"}
-          {hint.age_min != null ? (hint.age_min === 0 ? ", live" : `, ${Math.round(hint.age_min / 60)} h old`) : ""}</p>
-      )}
+    <figure className="quote">
+      <q lang={scriptLang(fact.quote)}>{fact.quote}</q>
+      <figcaption><ShieldCheck size={14} aria-hidden /> {caption ?? "Their words, checked against the call transcript"}</figcaption>
+    </figure>
+  );
+}
 
-      {verified ? (
-        <div className="verified">
-          <p className="badge"><ShieldCheck size={14} /> Checked against the call transcript</p>
-          {call.facts.length === 0 && <p className="none">No fact confirmed.</p>}
-          <dl>
-            {call.facts.map((f) => (
-              <div key={f.name}>
-                <dt>{FACT_LABELS[f.name] ?? f.name}</dt>
-                <dd>{f.value}<q>{f.quote}</q></dd>
-              </div>
-            ))}
-          </dl>
-          {call.notConfirmed.length > 0 && (
-            <p className="unconfirmed">Not confirmed: {call.notConfirmed.map((n) => FACT_LABELS[n] ?? n).join(", ")}</p>
-          )}
+function marked(text: string, quotes: string[]): ReactNode {
+  const q = quotes.find((x) => x && text.includes(x));
+  if (!q) return text;
+  const i = text.indexOf(q);
+  return <>{text.slice(0, i)}<mark>{q}</mark>{text.slice(i + q.length)}</>;
+}
+
+/** The centre's number, drawn like its pin on the map, so tile and pin read as one object. */
+export function RankBadge({ rank, call }: { rank: number; call: CallView }) {
+  if (!rank) return null;
+  const t = tone(call);
+  return <span className={`rank ${t === "calling" ? "live" : t} ${call.simulated ? "sim" : ""}`}
+               title={`Pin ${rank} on the map`} aria-label={`Pin ${rank} on the map`}>{rank}</span>;
+}
+
+/** The other verified facts, each with the words that prove it. */
+export function Facts({ facts }: { facts: VerifiedFact[] }) {
+  if (!facts.length) return null;
+  return (
+    <dl className="facts">
+      {facts.map((f) => (
+        <div className="fact" key={f.name}>
+          <dt>{FACT_LABELS[f.name] ?? f.name}</dt>
+          <dd><span className="val">{f.value}</span><q lang={scriptLang(f.quote)}>{f.quote}</q></dd>
         </div>
-      ) : (
-        call.liveFacts.length > 0 && (
-          <ul className="livefacts">
-            {call.liveFacts.map((f, i) => <li key={i}>{FACT_LABELS[f.name] ?? f.name}: {f.value}</li>)}
-          </ul>
-        )
+      ))}
+    </dl>
+  );
+}
+
+/** The call itself, with the quoted words marked. */
+export function Transcript({ call, label, open }: { call: CallView; label?: string; open?: boolean }) {
+  if (!call.lines.length) return null;
+  return (
+    <details className="transcript" open={open}>
+      <summary>{label ?? `Read the call (${call.lines.length} lines)`}</summary>
+      <ol>
+        {call.lines.map((l, i) => (
+          <li key={i} className={l.speaker}>
+            <b>{l.speaker === "agent" ? "LifeCall" : "Blood bank"}</b>
+            <span lang={scriptLang(l.text)}>{l.speaker === "agent" ? l.text : marked(l.text, call.facts.map((f) => f.quote))}</span>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+export function CentreTile({ call, rank = 0, hint, lead, focused, wide, onFocus, title, children }: {
+  call: CallView;
+  rank?: number;
+  hint?: Hint;
+  lead?: boolean;
+  focused?: boolean;
+  wide?: boolean;
+  onFocus?: (facilityId: string | null) => void;
+  title?: string;
+  children?: ReactNode;
+}) {
+  const t = tone(call);
+  const verified = call.outcome != null;
+  const head = headline(call);
+  const rest = call.facts.filter((f) => f !== head.fact);
+  const pillText = verified ? (OUTCOMES[call.outcome!] ?? call.outcome) : (STATUSES[call.status] ?? call.status);
+  return (
+    <article id={`centre-${call.facilityId}`} tabIndex={-1}
+             className={`tile glass ${t === "calling" ? "live" : t} ${lead ? "lead" : ""} ${wide ? "open" : ""} ${focused ? "focus" : ""}`}
+             onMouseEnter={() => onFocus?.(call.facilityId)} onMouseLeave={() => onFocus?.(null)}
+             onFocus={() => onFocus?.(call.facilityId)}>
+      <header className="tile-head">
+        <RankBadge rank={rank} call={call} />
+        <h3>{title ?? call.facility}</h3>
+        <span className={`pill ${t}`}><span className="dot" aria-hidden />{pillText}</span>
+      </header>
+      <div className="tile-meta">
+        <span className="tag-sim" title={call.behaviour ? `Simulation: ${BEHAVIOURS[call.behaviour] ?? call.behaviour}` : undefined}>
+          {answeredBy(call.answeredBy)}
+        </span>
+        {hint && (
+          <span className="portal">Portal hint, not an answer: e-RaktKosh {hint.available ? `shows ${hint.units ?? "some"} unit${hint.units === 1 ? "" : "s"}` : "shows none"}
+            {hint.age_min != null ? (hint.age_min === 0 ? ", live" : `, ${Math.round(hint.age_min / 60)} h old`) : ""}</span>
+        )}
+      </div>
+
+      {verified && <p className="headline">{head.text}</p>}
+      {verified && head.fact && <Quote fact={head.fact} />}
+      {verified && call.facts.length === 0 && <p className="unconfirmed">No fact was confirmed on this call.</p>}
+
+      {verified && <Facts facts={rest} />}
+      {verified && call.notConfirmed.length > 0 && (
+        <p className="unconfirmed"><b>Not confirmed:</b> {call.notConfirmed.map((n) => FACT_LABELS[n] ?? n).join(", ")}. The blood bank did not say it clearly enough to check.</p>
       )}
 
-      {call.lines.length > 0 && (
-        <details className="transcript" open={live}>
-          <summary>Transcript ({call.lines.length} lines)</summary>
-          <ol>
-            {call.lines.map((l, i) => (
-              <li key={i} className={l.speaker}><b>{l.speaker === "agent" ? "LifeCall" : "Blood bank"}</b>{l.text}</li>
-            ))}
-          </ol>
-        </details>
+      {!verified && call.liveFacts.length > 0 && (
+        <ul className="livefacts">{call.liveFacts.map((f, i) => <li key={i}>{FACT_LABELS[f.name] ?? f.name}: {f.value}</li>)}</ul>
       )}
+
+      {children}
+
+      <Transcript call={call} open={t === "calling"} label={t === "calling" ? "The call, live" : undefined} />
     </article>
   );
 }

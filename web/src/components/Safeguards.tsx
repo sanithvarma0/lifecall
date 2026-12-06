@@ -1,10 +1,12 @@
 // The Safeguards screen (BUILD_PLAN 1.0, U4.1): what LifeCall will and will not do, with the numbers
 // read live from the running API (/api/safeguards) rather than written into the page, and the latest
-// audit-log decisions as evidence.
+// audit-log decisions as evidence. A native modal dialog: focus moves in, Escape closes it, and the
+// page behind is inert (critique F23). The builder's PIN switch for test mode sits in the first card.
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, ShieldCheck, X, XCircle } from "lucide-react";
 import { api, type Safeguards as Rules } from "../api";
+import type { Mode } from "./TopBar";
 
 const ACTIONS: Record<string, string> = {
   can_dial: "Call",
@@ -13,43 +15,47 @@ const ACTIONS: Record<string, string> = {
   mode_switch: "Test-mode switch",
 };
 
-export function Safeguards({ onClose }: { onClose: () => void }) {
+export function Safeguards({ mode, onMode, onClose }: { mode: Mode | null; onMode: (m: Mode) => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [rules, setRules] = useState<Rules | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    api.safeguards().then(setRules).catch((err) => setError((err as Error).message));
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+    const d = dialog.current;
+    if (d && !d.open) d.showModal();
+    api.safeguards().then(setRules).catch(() => setError("The live rules could not be loaded. Close this and try again."));
+  }, []);
 
   return (
-    <div className="sg-back" onClick={onClose}>
-      <section className="sg" role="dialog" aria-label="Safeguards" onClick={(e) => e.stopPropagation()}>
+    <dialog ref={dialog} className="sg" aria-labelledby="sg-title" onClose={onClose}
+            onClick={(e) => e.target === dialog.current && dialog.current?.close()}>
+      <div className="sg-in">
         <header>
-          <h1><ShieldCheck size={20} /> Safeguards</h1>
-          <button className="sg-close" onClick={onClose} aria-label="Close"><X size={18} /></button>
+          <h1 id="sg-title"><ShieldCheck size={22} aria-hidden /> Safeguards</h1>
+          <button className="btn btn-quiet close" onClick={() => dialog.current?.close()} aria-label="Close" autoFocus>
+            <X size={18} />
+          </button>
         </header>
-        <p className="sg-lead">What LifeCall will and will not do. The numbers below are read from the running system.</p>
-        {error && <p className="err">Could not load the live rules: {error}</p>}
-        {rules && <Body r={rules} />}
-      </section>
-    </div>
+        <p className="sg-lead">What LifeCall will and will not do. The numbers are read from the running system.</p>
+        {error && <p className="err"><b>{error}</b></p>}
+        {rules && <Body r={rules} mode={mode} onMode={onMode} />}
+      </div>
+    </dialog>
   );
 }
 
-function Body({ r }: { r: Rules }) {
+function Body({ r, mode, onMode }: { r: Rules; mode: Mode | null; onMode: (m: Mode) => void }) {
   return (
     <>
-      <div className="sg-grid">
-        <Card title="Test mode" state={r.test_mode ? "On" : "Off"}>
-          <li>No real blood bank or hospital is ever dialled. With test mode off, every call is refused.</li>
-          <li>The switch is PIN-locked{r.switch_locked ? "; no PIN is set, so it cannot be switched" : ""}.</li>
-          <li>This console places <b>{r.real_calls}</b> real calls per request. <b>{r.simulated_calls}</b> simulated
-            blood banks (Gemini Live voices) answer instead, each labelled “simulated”.</li>
-        </Card>
+      <div className="sg-hero">
+        <b>{r.test_mode ? "Test mode is on. No real blood bank or hospital is ever called." : "Test mode is off, so every call is refused."}</b>
+        <p>This console places <b>{r.real_calls}</b> real calls per request. <b>{r.simulated_calls}</b> simulated blood
+          banks (Gemini Live voices) answer instead, and every one is labelled “Simulated blood bank”. Each simulated
+          blood bank plays a different situation (has stock, has none, will keep it aside), so the whole flow can be shown.</p>
+        <Switch mode={mode} onMode={onMode} />
+      </div>
 
+      <div className="sg-grid">
         <Card title="Who may be called">
           <li>Only licensed, active blood centres from the government’s e-RaktKosh directory: <b>{r.allow_list}</b> in
             Hyderabad, Rangareddy and Medchal-Malkajgiri.</li>
@@ -57,6 +63,14 @@ function Body({ r }: { r: Rules }) {
           <li>At most <b>{r.max_calls_per_request}</b> calls per request. One call per centre, retried once only after
             no answer or busy.</li>
           <li>Only the calling tools dial, and only after a code check that logs every decision (below).</li>
+        </Card>
+
+        <Card title="Grounded answers">
+          <li>Every fact shown quotes the blood bank’s own words. Code checks that the quote is in their line of the
+            transcript and that numbers and yes/no match those words, in Telugu, Hindi and English.</li>
+          <li>Anything that fails the check is shown as “not confirmed”.</li>
+          <li>The e-RaktKosh stock figure only helps rank the centres; it is never shown as an answer.</li>
+          <li>Answers drop off the map after <b>{r.answer_expiry_min}</b> minutes.</li>
         </Card>
 
         <Card title="AI disclosure">
@@ -70,29 +84,20 @@ function Body({ r }: { r: Rules }) {
             suggests another blood group or component.</li>
         </Card>
 
-        <Card title="Grounded answers">
-          <li>Every fact shown quotes the blood bank’s own words. Code checks that the quote is in their line of the
-            transcript and that numbers and yes/no match those words, in Telugu, Hindi and English.</li>
-          <li>Anything that fails the check is shown as “not confirmed”.</li>
-          <li>The e-RaktKosh stock figure only helps rank the centres; it is never shown as an answer.</li>
-          <li>Answers drop off the map after <b>{r.answer_expiry_min}</b> minutes.</li>
-        </Card>
-
-        <Card title="Holds">
-          <li>A hold is asked only after the coordinator approves it, and only at a centre that confirmed the blood
-            on a call.</li>
-          <li>It counts as held only if the centre’s own words on the hold call say so, checked like any fact.</li>
+        <Card title="Keeping units aside">
+          <li>LifeCall asks a centre to keep the units aside only after you approve it, and only at a centre that
+            confirmed the blood on a call.</li>
+          <li>It counts as kept aside only if the centre’s own words on that call say so, checked like any fact.</li>
           <li>The SMS lists the documents the centre asked for; the blood is issued through the centre’s own process.</li>
         </Card>
 
         <Card title="Consent and privacy">
           <li>No patient details are needed to check availability.</li>
-          <li>The patient’s name is shared on a hold call only if the family agreed; the family’s number only if
-            “share” is ticked.</li>
-          <li>Phone numbers are masked in the console.</li>
+          <li>The patient’s name is shared on the call only if you agree; your number only if you choose to share it.</li>
+          <li>Phone numbers are masked on screen.</li>
           <li>SMS: {r.sms_enabled
             ? <>sent only to the builder’s test phone, at most <b>{r.max_sms_per_request}</b> per request.</>
-            : <>shown here as a preview, not sent.</>}</li>
+            : <>shown on screen as a preview, not sent.</>}</li>
         </Card>
 
         <Card title="Data retention">
@@ -103,16 +108,17 @@ function Body({ r }: { r: Rules }) {
         </Card>
       </div>
 
-      <h2 className="sg-audit-title">Audit log · latest decisions</h2>
-      {r.audit.length === 0 ? <p className="fine">No entries yet.</p> : (
+      <h2 className="sg-audit-title">Audit log · latest decisions, all requests</h2>
+      {r.audit.length === 0 ? <p className="sg-lead">No entries yet.</p> : (
         <table className="sg-audit">
+          <thead><tr><th>When</th><th>Action</th><th>Decision</th><th>Detail</th></tr></thead>
           <tbody>
             {r.audit.map((a, i) => (
               <tr key={i}>
-                <td>{a.at ? new Date(a.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}</td>
+                <td>{a.at ? new Date(a.at).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</td>
                 <td>{ACTIONS[a.action] ?? a.action}</td>
                 <td className={a.allowed === false ? "no" : "ok"}>
-                  {a.allowed === false ? <XCircle size={14} /> : <CheckCircle2 size={14} />}
+                  {a.allowed === false ? <XCircle size={14} aria-hidden /> : <CheckCircle2 size={14} aria-hidden />}
                   {a.allowed === false ? "refused" : a.preview_only ? "preview" : "allowed"}
                 </td>
                 <td>{a.facility}{a.mode ? ` · ${a.mode}` : ""}{a.reason ? ` · ${a.reason}` : ""}</td>
@@ -125,10 +131,40 @@ function Body({ r }: { r: Rules }) {
   );
 }
 
-function Card({ title, state, children }: { title: string; state?: string; children: ReactNode }) {
+function Switch({ mode, onMode }: { mode: Mode | null; onMode: (m: Mode) => void }) {
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState("");
+  if (!mode) return null;
+  if (mode.switch_locked) return <p className="sg-switch">The switch is locked: no PIN is set on the server, so test mode cannot be turned off.</p>;
+  const flip = async () => {
+    try {
+      onMode({ ...mode, ...(await api.setMode(!mode.test_mode, pin)) });
+      setPin("");
+      setError("");
+    } catch {
+      setError("That PIN was not accepted.");
+    }
+  };
+  return (
+    <details className="sg-switch">
+      <summary>Builder’s switch (PIN)</summary>
+      <p>Even with test mode off, this prototype dials no real facility.</p>
+      <div className="row">
+        <input type="password" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)}
+               placeholder="PIN" aria-label="PIN" />
+        <button className="btn btn-quiet" onClick={flip} disabled={!pin}>
+          Turn test mode {mode.test_mode ? "off" : "on"}
+        </button>
+      </div>
+      {error && <p className="hint-amber">{error}</p>}
+    </details>
+  );
+}
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="sg-card">
-      <h2>{title}{state && <span className="sg-state">{state}</span>}</h2>
+      <h2>{title}</h2>
       <ul>{children}</ul>
     </div>
   );

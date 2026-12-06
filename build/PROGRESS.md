@@ -2,12 +2,12 @@
 
 _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `BUILD_PLAN.md`; the details behind each item are in `DECISIONS.md`. Item IDs (F1.2, S3.1, …) are for referring to rows in chat._
 
-**Last updated:** Sun 6 Dec 2026, 01:55 IST · **Latest commit:** "Real-call fixes: values checked live, ..." (6 Dec, 01:40 IST; commits since `34af072` not pushed) · **Tests:** 326 backend + 6 web passing; regression 14 scenarios (new: no_number); 13/14 on the last full run, then `available`, `hold_offered`, `no_number` 4 runs each, 12/12; flaky by wording only (`hold_offered`, `condition`, `bad_line`); `evals/live_probe.py` for Gemini Live without a phone
+**Last updated:** Sun 6 Dec 2026, 04:45 IST (console redesign, not yet committed) · **Latest commit:** "Real-call fixes: values checked live, ..." (6 Dec, 01:40 IST; commits since `34af072` not pushed) · **Tests:** 326 backend + 9 web passing; regression 14 scenarios (new: no_number); 13/14 on the last full run, then `available`, `hold_offered`, `no_number` 4 runs each, 12/12; flaky by wording only (`hold_offered`, `condition`, `bad_line`); `evals/live_probe.py` for Gemini Live without a phone
 
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
 ## Now
-- ▶️ **Next item:** U6.1 shot list, U5 rehearsals (README done: U4.2, U7.1, U7.2), U6.1 shot list, U5 rehearsals. U2 smoke tests passed on the public URL (6 Dec, ~02:30 IST). Public requests are simulated only (3 simulated blood banks, 0 real; r_1205-203712-ea95 asked the API for a real call and got none); the SMS is a console preview, not sent (r_1205-204317-2830: hold confirmed, SMS tagged "preview only, not sent")
+- ▶️ **Next item:** commit the console redesign (U4.3, live on the public URL, uncommitted), then U6.1 shot list and U5 rehearsals (README done: U4.2, U7.1, U7.2). U2 smoke tests passed on the public URL (6 Dec, ~02:30 IST). Public requests are simulated only (3 simulated blood banks, 0 real; r_1205-203712-ea95 asked the API for a real call and got none); the SMS is a console preview, not sent (r_1205-204317-2830: hold confirmed, SMS tagged "preview only, not sent")
 - **Friday is done** apart from F2.6 (copied with the blocks that need it)
 - **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
 
@@ -209,6 +209,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 |---|---|---|---|
 | U4.1 | Safeguards screen in the console | ✅ | "Safeguards" button in the top bar opens it: test mode, who may be called, AI disclosure (with a real line from a simulated call), grounded answers, holds, consent and privacy, data retention, and the latest audit-log decisions. Numbers come live from `GET /api/safeguards` (config, allow-list of 157, Firestore TTL days), not written into the page; the audit list shows no phone numbers. Call-log files on the VM now expire after 7 days (`deploy/lifecall-tmpfiles.conf`). Checked on the public URL, 6 Dec ~03:00 IST |
 | U4.2 | README section: consent, AI disclosure, test mode, dial allow-list, holds, data retention | ✅ | README "Safeguards", matching the console screen |
+| U4.3 | Console redesign: "Liquid Glass + Bento" | ✅ | Builder chose it after a critique scored the AgentHire-style console 23/40. Dark dimmed map as the ground, dark glass rails, answers as a bento of centre tiles with the blood bank's words first; neon only for status; each tile's number matches its pin; Go here card (address, Open in Maps, what to bring, proof) leads once units are kept aside, first on a phone. Brief `.impeccable/surfaces/web-src-app-tsx.md`, system `DESIGN.md` + `.impeccable/design.json`. Independent review: fix (8 findings) → all resolved → ship. Detector 0, web tests 9/9. Deployed web-only to the public URL, 6 Dec ~04:40 IST, checked at 1440×900 and 390×844. Not built (backend limits): stop calling, a second hold after a failed one |
 
 ### U5 Rehearse + freeze → M6
 | # | Item | Status | Notes |
