@@ -40,3 +40,15 @@ def test_locate_keeps_places_in_the_region_only() -> None:
 def test_schema_offers_only_known_codes() -> None:
     props = schema()["properties"]
     assert "O-" in props["group"]["enum"] and "PRBC" in props["component"]["enum"]
+
+
+def test_the_area_name_is_the_locality_not_the_street_or_the_city() -> None:
+    from backend.sources.places import pick_area
+    results = [
+        {"address_components": [{"long_name": "Indira Nagar", "types": ["sublocality_level_2", "sublocality"]},
+                                {"long_name": "Gachibowli", "types": ["sublocality_level_1", "sublocality"]},
+                                {"long_name": "Hyderabad", "types": ["locality"]}]},
+    ]
+    assert pick_area(results) == "Gachibowli"
+    assert pick_area([{"address_components": [{"long_name": "Hyderabad", "types": ["locality"]}]}]) == "Hyderabad"
+    assert pick_area([]) is None

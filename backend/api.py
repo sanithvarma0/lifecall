@@ -1,6 +1,8 @@
 """The console's API (build/LLD.md section 10). Listen live comes later.
 
     POST /api/requests/parse     voice (multipart "audio") or {"text"} -> parsed request, area geocoded
+    GET  /api/locate             a device location (lat, lng) or a typed area (q) -> point, area name,
+                                 and whether it is inside the prototype's region
     POST /api/requests           a confirmed request -> request_id; starts the ADK agent run
     GET  /api/requests/{id}      snapshot: request, ranking, calls and their verified outcomes
     POST /api/requests/{id}/hold approve a hold at a centre that confirmed; resumes the agent
@@ -23,7 +25,7 @@ from backend import store
 from backend.facilities import GEOCODED
 from backend.intake import IntakeResult, locate, parse
 from backend.sources.eraktkosh import COMPONENT_CODES, GROUP_CODES
-from backend.sources.places import Places
+from backend.sources.places import HYDERABAD, MAX_KM_FROM_CITY, Places, haversine_km
 
 log = logging.getLogger("lifecall.api")
 router = APIRouter()
@@ -47,6 +49,48 @@ async def parse_request(request: Request) -> IntakeResult:
         result = await asyncio.to_thread(parse, text=body["text"], settings=settings)
     places = Places(settings.secrets.google_maps_api_key)
     return await asyncio.to_thread(locate, result, places)
+
+
+class Located(BaseModel):
+    lat: float
+    lng: float
+    place_name: str | None
+    inside: bool
+    km_from_city: float
+
+
+@router.get("/api/locate")
+async def locate_point(request: Request, lat: float | None = None, lng: float | None = None,
+                       q: str | None = None) -> Located:
+    """Where the requester is, for the console's location card. A device location is rounded to
+    about 100 m (enough for a 5 km search, less to keep) and named only when it is inside the
+    region: a point outside is not sent on to Google. A typed area is found the way the intake
+    finds one, with no model call."""
+    places = Places(request.app.state.settings.secrets.google_maps_api_key)
+    if q is not None:
+        if not q.strip():
+            raise HTTPException(status_code=422, detail="type an area")
+        found = await asyncio.to_thread(places.search, f"{q.strip()[:80]}, Hyderabad")
+        for place in found:
+            loc = place.get("location") or {}
+            point = (loc.get("latitude"), loc.get("longitude"))
+            if None not in point and haversine_km(point, HYDERABAD) <= MAX_KM_FROM_CITY:
+                return Located(lat=round(point[0], 5), lng=round(point[1], 5),
+                               place_name=(place.get("displayName") or {}).get("text") or q.strip(),
+                               inside=True, km_from_city=round(haversine_km(point, HYDERABAD), 1))
+        raise HTTPException(status_code=404, detail="not found near Hyderabad")
+    if lat is None or lng is None or not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise HTTPException(status_code=422, detail="send lat and lng, or q")
+    point = (round(lat, 3), round(lng, 3))
+    km = haversine_km(point, HYDERABAD)
+    inside = km <= MAX_KM_FROM_CITY
+    name = None
+    if inside:
+        try:
+            name = await asyncio.to_thread(places.area_name, *point)
+        except Exception:  # noqa: BLE001  (the card says "your location" without a name)
+            log.warning("area name lookup failed", exc_info=True)
+    return Located(lat=point[0], lng=point[1], place_name=name, inside=inside, km_from_city=round(km, 1))
 
 
 class ConfirmedRequest(BaseModel):

@@ -206,6 +206,28 @@ p, li, dd { text-wrap: pretty; }
 .assure { display: flex; gap: 8px; align-items: flex-start; margin-top: 16px; color: var(--muted); font-size: var(--fs-sm); }
 .assure svg { color: var(--green); flex: none; margin-top: 2px; }
 
+/* Where to search: found from the device, changeable, always above Confirm. Amber only when there is
+   no usable place (location off, not found, outside Hyderabad). */
+.where {
+  margin-top: 16px; padding: 12px 14px; border-radius: var(--r-md);
+  background: var(--well); border: 1px solid var(--well-edge); display: grid; gap: 6px;
+}
+.where.warn { background: var(--amber-wash); border-color: rgba(255, 181, 71, 0.45); }
+.where-line { display: flex; gap: 10px; align-items: flex-start; }
+.where-line > svg { flex: none; margin-top: 2px; color: var(--muted); }
+.where-line > .where-pin { color: var(--text); }
+.where.warn .where-line > svg { color: var(--amber); }
+.where-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.where-main b { font-weight: 700; }
+.where-main small { color: var(--muted); font-size: var(--fs-xs); line-height: 1.4; }
+.where-line .btn-link { min-height: 32px; margin: -6px 0; }
+.where .btn-link.small { min-height: 36px; font-size: var(--fs-sm); justify-self: start; }
+.where-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.where-actions .btn { min-height: 44px; font-size: var(--fs-sm); }
+.where-edit { display: grid; gap: 6px; margin-top: 4px; }
+.where-edit .field { min-height: 44px; padding: 0 12px; }
+.where-problem { font-size: var(--fs-sm); color: var(--text); }
+
 .parsed { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--glass-edge); display: grid; gap: 14px; }
 .heard { color: var(--muted); font-size: var(--fs-sm); }
 .heard q { color: var(--text); font-family: var(--script); }

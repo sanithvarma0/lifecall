@@ -144,3 +144,41 @@ def test_the_call_log_expiry_matches_the_config() -> None:
     conf = (Path(__file__).resolve().parents[2] / "deploy" / "lifecall-tmpfiles.conf").read_text(encoding="utf-8")
     rule = next(line for line in conf.splitlines() if line.startswith("e "))
     assert rule.split()[-1] == f"{get_settings().raw['retention']['call_log_files_days']}d"
+
+
+class FakePlaces:
+    """Places without the network: one Gachibowli result, and an area name for any point."""
+
+    def __init__(self, *_):
+        self.named = []
+
+    def search(self, text):
+        if "nowhere" in text:
+            return [{"location": {"latitude": 19.07, "longitude": 72.88}, "displayName": {"text": "Mumbai"}}]
+        return [{"location": {"latitude": 17.4401, "longitude": 78.3489}, "displayName": {"text": "Gachibowli"}}]
+
+    def area_name(self, lat, lng):
+        FakePlaces.last = (lat, lng)
+        return "Gachibowli"
+
+
+def test_locate_rounds_a_device_location_and_names_it_only_inside_the_region(monkeypatch) -> None:
+    monkeypatch.setattr(api_module, "Places", FakePlaces)
+    client = TestClient(make_app()[0])
+    near = client.get("/api/locate", params={"lat": 17.440123, "lng": 78.348977}).json()
+    assert near == {"lat": 17.44, "lng": 78.349, "place_name": "Gachibowli", "inside": True,
+                    "km_from_city": near["km_from_city"]}
+    assert FakePlaces.last == (17.44, 78.349)  # Google gets the rounded point, not the exact one
+    FakePlaces.last = None
+    far = client.get("/api/locate", params={"lat": 12.9716, "lng": 77.5946}).json()
+    assert far["inside"] is False and far["place_name"] is None and far["km_from_city"] > 400
+    assert FakePlaces.last is None  # a point outside the region is not sent on
+
+
+def test_locate_finds_a_typed_area_in_the_region_only(monkeypatch) -> None:
+    monkeypatch.setattr(api_module, "Places", FakePlaces)
+    client = TestClient(make_app()[0])
+    found = client.get("/api/locate", params={"q": "Gachibowli"}).json()
+    assert found["place_name"] == "Gachibowli" and found["inside"] is True
+    assert client.get("/api/locate", params={"q": "nowhere"}).status_code == 404
+    assert client.get("/api/locate").status_code == 422

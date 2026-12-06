@@ -27,7 +27,9 @@ Return what they asked for:
   whole_blood; SDP or apheresis platelets are platelets_sdp; RDP or random platelets are platelets_rdp;
   plasma or FFP is ffp; cryo is cryoprecipitate (cryo).
 - units: the number of units asked for.
-- area_text: the place or hospital they named, as they said it, in English letters.
+- area_text: the place or hospital they named, as they said it, in English letters. If they name no
+  place, or only say where they are ("near me", "here", "nearby", "ఇక్కడ", "నా దగ్గర", "यहाँ", "मेरे पास"),
+  leave it empty: the console already knows their location.
 - urgency: "now" unless they said later today.
 - language: the language they mostly spoke (te, hi or en).
 - transcript: their words as you heard them, in the script they were spoken in.

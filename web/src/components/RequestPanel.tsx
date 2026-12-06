@@ -1,18 +1,63 @@
-// The request (HLD section 4 steps 1-2): speak or type it, Gemini reads it, the fields show as
-// chips that can be corrected (the area too), the place shows on the map, the console reads it
-// back, and nothing is called until Confirm.
+// The request (HLD section 4 steps 1-2). Where to search comes from the device's location when
+// the page opens, shown in a card that can be changed; speaking or typing is for the need itself
+// (group, kind, units). Gemini reads it, the fields show as chips that can be corrected, the
+// console reads it back, and nothing is called until Confirm. A place named in the request takes
+// over from the device's location.
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Loader2, Mic, PhoneCall, Search, Send, Square, TriangleAlert } from "lucide-react";
+import { Check, Loader2, Mic, PhoneCall, Send, Square, TriangleAlert } from "lucide-react";
 import { api, type Confirmed, type Intake, type Lang } from "../api";
 import { COMPONENT_HELP, COMPONENTS, GROUPS, LANGUAGES, label } from "../labels";
+import { geoState, placeLabel, type Place, type Where } from "../place";
+import { WhereCard } from "./Where";
 
-const NEEDED = ["group", "component", "units", "area_text"] as const;
+const NEEDED = ["group", "component", "units"] as const;
+const NAMES: Record<string, string> = { group: "blood group", component: "what kind", units: "units" };
 const EXAMPLES = [
-  "B positive, 3 units packed red cells, near Kukatpally",
-  "O negative, 2 units PRBC, near Gachibowli",
-  "A positive platelets, 4 units, near Secunderabad",
+  "B positive, 3 units packed red cells",
+  "O negative, 2 units PRBC",
+  "A positive platelets, 4 units",
 ];
+
+// The device's location, found once per visit: a new request reuses it rather than asking again.
+let found: { where: Where; device: Place | null } | null = null;
+
+function useDeviceLocation() {
+  const [where, setWhere] = useState<Where>(found?.where ?? { state: "asking" });
+  const [device, setDevice] = useState<Place | null>(found?.device ?? null);
+  useEffect(() => {
+    if (found) return;
+    let live = true;
+    const done = (w: Where, d: Place | null) => {
+      found = { where: w, device: d };
+      if (!live) return;
+      setWhere(w);
+      setDevice(d);
+    };
+    if (!("geolocation" in navigator)) {
+      done({ state: "unavailable" }, null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        // The exact fix never leaves the browser: the API gets it rounded to about 100 m.
+        try {
+          const at = await api.locatePoint(pos.coords.latitude, pos.coords.longitude);
+          if (!at.inside) return done({ state: "outside", km: at.km_from_city }, null);
+          const place: Place = { lat: at.lat, lng: at.lng, name: at.place_name, source: "device",
+                                 accuracyM: pos.coords.accuracy };
+          done({ state: "ready", place }, place);
+        } catch {
+          done({ state: "unavailable" }, null);
+        }
+      },
+      (err) => done({ state: geoState(err.code) }, null),
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
+    );
+    return () => { live = false; };
+  }, []);
+  return { where, setWhere, device };
+}
 
 type Problem = { title: string; detail?: string } | null;
 
@@ -34,25 +79,38 @@ export function RequestPanel({ onConfirmed, onPreview }: {
 }) {
   const [text, setText] = useState("");
   const [intake, setIntake] = useState<Intake | null>(null);
-  const [area, setArea] = useState("");
-  const [busy, setBusy] = useState<"" | "parsing" | "locating" | "confirming">("");
+  const { where, setWhere, device } = useDeviceLocation();
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState<"" | "parsing" | "confirming">("");
   const [recording, setRecording] = useState(false);
   const [problem, setProblem] = useState<Problem>(null);
   const [language, setLanguage] = useState<Lang>("te");
   const recorder = useRef<MediaRecorder | null>(null);
 
+  const place = where.state === "ready" ? where.place : null;
   useEffect(() => {
-    onPreview(intake?.lat != null && intake.lng != null ? { lat: intake.lat, lng: intake.lng } : null);
-  }, [intake?.lat, intake?.lng, onPreview]);
+    onPreview(place ? { lat: place.lat, lng: place.lng } : null);
+  }, [place?.lat, place?.lng, onPreview]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const choose = (next: Place) => {
+    setWhere({ state: "ready", place: next });
+    setNote(null);
+  };
 
   const read = async (promise: Promise<Intake>) => {
     setBusy("parsing");
     setProblem(null);
+    setNote(null);
     try {
       const next = await promise;
-      setIntake(next);
+      setIntake({ ...next, missing: NEEDED.filter((f) => !next[f]) });
       requestAnimationFrame(() => document.querySelector(".parsed")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-      setArea(next.place_name || next.area_text || "");
+      // A place named in the request wins: the blood is needed there, not where this phone is.
+      if (next.lat != null && next.lng != null) {
+        choose({ lat: next.lat, lng: next.lng, name: next.place_name || next.area_text, source: "spoken" });
+      } else if (next.area_text) {
+        setNote(`“${next.area_text}” from your request was not found near Hyderabad. Edit the area if this is not right.`);
+      }
     } catch (err) {
       setProblem(readProblem(err));
     } finally {
@@ -87,37 +145,18 @@ export function RequestPanel({ onConfirmed, onPreview }: {
   const edit = (patch: Partial<Intake>) => {
     if (!intake) return;
     const next = { ...intake, ...patch };
-    const missing = new Set<string>(NEEDED.filter((f) => !next[f]));
-    if (next.lat == null) missing.add("area_text");
-    next.missing = [...missing];
+    next.missing = NEEDED.filter((f) => !next[f]);
     setIntake(next);
   };
 
-  // A corrected area is found the same way as the first time: Gemini reads the whole need again.
-  const relocate = async () => {
-    if (!intake || !area.trim()) return;
-    setBusy("locating");
-    setProblem(null);
-    try {
-      const sentence = `${label(GROUPS, intake.group)}, ${intake.units ?? ""} units ${label(COMPONENTS, intake.component)}, near ${area.trim()}`;
-      const found = await api.parseText(sentence);
-      edit({ area_text: found.area_text ?? area.trim(), place_name: found.place_name, lat: found.lat, lng: found.lng });
-      if (found.lat == null) setProblem({ title: `“${area.trim()}” was not found near Hyderabad.`, detail: "Try a nearby locality or landmark." });
-    } catch (err) {
-      setProblem(readProblem(err));
-    } finally {
-      setBusy("");
-    }
-  };
-
-  const ready = !!intake && intake.missing.length === 0 && intake.lat != null;
+  const ready = !!intake && intake.missing.length === 0 && !!place;
   const confirm = async () => {
-    if (!intake || !ready) return;
+    if (!intake || !place || !ready) return;
     setBusy("confirming");
     try {
       const body: Confirmed = {
-        group: intake.group!, component: intake.component!, units: intake.units!, area_text: intake.area_text!,
-        lat: intake.lat!, lng: intake.lng!, urgency: intake.urgency, language, transcript: intake.transcript,
+        group: intake.group!, component: intake.component!, units: intake.units!, area_text: placeLabel(place),
+        lat: place.lat, lng: place.lng, urgency: intake.urgency, language, transcript: intake.transcript,
       };
       onConfirmed((await api.create(body)).request_id);
     } catch (err) {
@@ -127,11 +166,13 @@ export function RequestPanel({ onConfirmed, onPreview }: {
     }
   };
 
-  const place = intake?.place_name || intake?.area_text;
+  const stillNeeded = [...(intake?.missing ?? []).map((m) => NAMES[m] ?? m), ...(place ? [] : ["the area"])];
   return (
     <section className="panel glass" aria-labelledby="ask-title">
       <h1 id="ask-title" className="ask-title">What did the doctor ask for?</h1>
-      <p className="ask-sub">Say it or type it, in Telugu, Hindi or English: blood group, what kind, how many units, and where you are.</p>
+      <p className="ask-sub">Say it or type it, in Telugu, Hindi or English: the blood group, what kind and how many units.</p>
+
+      <WhereCard where={where} device={device} note={note} onChange={choose} disabled={busy !== ""} />
 
       {!intake && (
         <>
@@ -142,7 +183,7 @@ export function RequestPanel({ onConfirmed, onPreview }: {
           <p className="or">or type it</p>
         </>
       )}
-      {recording && <p className="rec-note" role="status">Listening… say the blood group, units and area.</p>}
+      {recording && <p className="rec-note" role="status">Listening… say the blood group, what kind and how many units.</p>}
 
       <div className="field-row" style={intake ? { marginTop: 16 } : undefined}>
         {intake && (
@@ -152,7 +193,7 @@ export function RequestPanel({ onConfirmed, onPreview }: {
           </button>
         )}
         <textarea className="field" rows={2} value={text} disabled={recording} aria-label="Type the request"
-                  placeholder="For example: B positive, 3 units, near Kukatpally"
+                  placeholder="For example: B positive, 3 units packed red cells"
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && !e.shiftKey) {
@@ -200,18 +241,6 @@ export function RequestPanel({ onConfirmed, onPreview }: {
               </select>
               {intake.component && <span className="help">{COMPONENT_HELP[intake.component]}</span>}
             </label>
-            <div className={`chip wide ${intake.lat == null ? "missing" : ""}`}>
-              <label htmlFor="area">Area</label>
-              <div className="area-row">
-                <input id="area" value={area} onChange={(e) => setArea(e.target.value)}
-                       onKeyDown={(e) => e.key === "Enter" && void relocate()} />
-                <button className="btn btn-quiet" onClick={relocate}
-                        disabled={busy !== "" || !area.trim() || area.trim() === place}>
-                  {busy === "locating" ? <Loader2 className="spin" size={16} aria-hidden /> : <Search size={16} aria-hidden />} Find
-                </button>
-              </div>
-              {intake.lat != null && <span className="help">Shown on the map with the 5 km search area.</span>}
-            </div>
             <label className="chip wide">How soon
               <select value={intake.urgency} onChange={(e) => edit({ urgency: e.target.value as "now" | "today" })}>
                 <option value="now">Now</option>
@@ -222,14 +251,14 @@ export function RequestPanel({ onConfirmed, onPreview }: {
 
           {ready ? (
             <p className="readback">
-              LifeCall will call licensed blood centres near <b>{place}</b> for{" "}
+              LifeCall will call licensed blood centres near <b>{placeLabel(place!)}</b> for{" "}
               <b>{intake.units} units of {label(GROUPS, intake.group)} {label(COMPONENTS, intake.component).replace(/^\w/, (c) => c.toLowerCase())}</b>,
               needed {intake.urgency === "now" ? "now" : "today"}.
             </p>
           ) : (
             <p className="missing-note"><TriangleAlert size={16} aria-hidden />
-              <span>Still needed: {intake.missing.map((m) => (m === "area_text" ? "area" : m === "component" ? "what kind" : m === "group" ? "blood group" : m)).join(", ")}.
-                {intake.lat == null && intake.area_text ? " The area was not found near Hyderabad; correct it and press Find." : ""}</span></p>
+              <span>Still needed: {stillNeeded.join(", ")}.
+                {!place && where.state === "asking" ? " Your location is still being found." : ""}</span></p>
           )}
 
           <details className="more">

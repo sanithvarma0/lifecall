@@ -6,6 +6,8 @@ build/DATA_SOURCES.md, section 2.3.
             every 25 days); keeps only place_id, lat and lng
   contact   Place Details when a call batch is built: phone, opening hours, business
             status; used for that batch and never stored
+  area_name Geocoding API reverse lookup: the locality a requester's device location is in
+            ("Gachibowli"), shown back to them; not stored apart from the request's area text
 
 Google's terms: place IDs may be kept indefinitely; coordinates for at most 30 days;
 names, addresses, phones and hours from Google are not stored. The name and address
@@ -23,6 +25,7 @@ from rapidfuzz import fuzz
 
 SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 DETAILS_URL = "https://places.googleapis.com/v1/places/{place_id}"
+GEOCODE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
 SEARCH_FIELDS = "places.id,places.displayName,places.formattedAddress,places.location"
 CONTACT_FIELDS = "nationalPhoneNumber,internationalPhoneNumber,currentOpeningHours,businessStatus"
 
@@ -63,6 +66,21 @@ def name_score(ours: str, theirs: str) -> int:
     return int(max(fuzz.token_set_ratio(_core(ours), _core(theirs)), fuzz.token_set_ratio(ours, theirs) - 10))
 
 
+# The most useful name for "where you are", best first: Gachibowli rather than Indira Nagar
+# (too small) or Hyderabad (too big).
+_AREA_TYPES = ("sublocality_level_1", "neighborhood", "sublocality_level_2", "locality")
+
+
+def pick_area(results: list[dict[str, Any]]) -> str | None:
+    """The locality name from a Geocoding reverse lookup's results, or None."""
+    for wanted in _AREA_TYPES:
+        for result in results:
+            for part in result.get("address_components", []):
+                if wanted in part.get("types", []):
+                    return part.get("long_name") or None
+    return None
+
+
 def pick_match(name: str, places: list[dict[str, Any]]) -> GeoMatch:
     """Choose the best search result for a facility, or none."""
     best: GeoMatch = GeoMatch(None, None, None, 0, "unmatched")
@@ -87,6 +105,7 @@ class Places:
     def __init__(self, api_key: str, timeout_s: float = 15.0):
         if not api_key:
             raise ValueError("GOOGLE_MAPS_API_KEY is not set")
+        self._key = api_key
         self._http = httpx.Client(timeout=timeout_s, headers={"X-Goog-Api-Key": api_key})
 
     def search(self, text: str) -> list[dict[str, Any]]:
@@ -103,6 +122,18 @@ class Places:
             # Long e-RaktKosh addresses sometimes confuse the search; try the name and city alone.
             match = max(match, pick_match(name, self.search(f"{name}, Hyderabad")), key=lambda m: m.score)
         return match
+
+    def area_name(self, lat: float, lng: float) -> str | None:
+        """The locality a point is in ("Gachibowli"), or None when Google has no name for it."""
+        response = self._http.get(GEOCODE_URL, params={
+            "latlng": f"{lat},{lng}", "key": self._key, "result_type": "|".join(_AREA_TYPES)})
+        # Not raise_for_status: its message carries the URL, and this URL carries the key.
+        if response.status_code != 200:
+            raise RuntimeError(f"geocoding: HTTP {response.status_code}")
+        body = response.json()
+        if body.get("status") not in ("OK", "ZERO_RESULTS"):
+            raise RuntimeError(f"geocoding: {body.get('status')}")
+        return pick_area(body.get("results", []))
 
     def contact(self, place_id: str) -> dict[str, Any]:
         """Fetched fresh for a call batch; the caller must not store it."""

@@ -29,6 +29,14 @@ export interface Confirmed {
   transcript: string;
 }
 
+export interface Located {
+  lat: number;
+  lng: number;
+  place_name: string | null;
+  inside: boolean;
+  km_from_city: number;
+}
+
 export interface LcEvent {
   request_id: string;
   seq: number;
@@ -115,6 +123,9 @@ export const api = {
     form.append("audio", audio, "request.webm");
     return call<Intake>("/api/requests/parse", { method: "POST", body: form });
   },
+  locatePoint: (lat: number, lng: number) =>
+    call<Located>(`/api/locate?lat=${lat.toFixed(3)}&lng=${lng.toFixed(3)}`),
+  locateArea: (q: string) => call<Located>(`/api/locate?q=${encodeURIComponent(q)}`),
   create: (body: Confirmed) => call<{ request_id: string }>("/api/requests", json(body)),
   snapshot: (id: string) => call<Snapshot>(`/api/requests/${encodeURIComponent(id)}`),
   facilities: (group?: string, component?: string) =>
