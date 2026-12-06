@@ -228,6 +228,27 @@ p, li, dd { text-wrap: pretty; }
 .where-edit .field { min-height: 44px; padding: 0 12px; }
 .where-problem { font-size: var(--fs-sm); color: var(--text); }
 
+/* The live conversation with LifeCall. Cyan only while it is live (a call in progress); the
+   person's words and LifeCall's sit apart by label and indent, not by colour. */
+.talk {
+  margin-top: 16px; padding: 12px 14px; border-radius: var(--r-md);
+  background: var(--well); border: 1px solid var(--well-edge); display: grid; gap: 10px;
+}
+.talk.live { border-color: rgba(58, 215, 240, 0.45); }
+.talk-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 36px; }
+.talk-state { display: inline-flex; align-items: center; gap: 9px; font-weight: 650; font-size: var(--fs-sm); color: var(--muted); }
+.talk-state .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--faint); }
+.talk.live .talk-state { color: var(--text); }
+.talk.live .talk-state .dot { background: var(--cyan); }
+.talk.speaking .talk-state .dot { animation: beat 1.2s var(--ease) infinite; box-shadow: 0 0 10px var(--cyan); }
+.talk-stop { min-height: 36px; padding: 0 12px; font-size: var(--fs-sm); }
+.talk-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 260px; overflow-y: auto; }
+.talk-lines li { display: grid; gap: 2px; font-size: var(--fs-sm); line-height: 1.45; }
+.talk-lines .who { font-size: var(--fs-xs); font-weight: 650; color: var(--faint); }
+.talk-lines .said { font-family: var(--script); color: var(--text); }
+.talk-lines li.you { padding-left: 14px; border-left: 2px solid var(--well-edge); }
+.agent-audio { display: none; }
+
 .parsed { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--glass-edge); display: grid; gap: 14px; }
 .heard { color: var(--muted); font-size: var(--fs-sm); }
 .heard q { color: var(--text); font-family: var(--script); }

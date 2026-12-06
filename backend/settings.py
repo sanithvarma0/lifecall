@@ -162,6 +162,7 @@ class Settings(BaseModel):
     agent_runtime: Literal["local", "agent_engine"] = "local"
     agent_name: str = "lifecall-caller-dev"
     facility_agent_name: str = "lifecall-facility-dev"
+    intake_agent_name: str = "lifecall-intake-dev"
     test_mode: bool = True
     # Unlocks the test-mode switch in the console. Empty means the switch is locked.
     test_mode_pin: str = ""
@@ -218,6 +219,7 @@ def load_settings(config_path: Path | None = None, env_path: Path | None = None)
         # take each other's calls (AgentHire pattern).
         agent_name=_env("AGENT_NAME", "lifecall-caller-dev"),
         facility_agent_name=_env("FACILITY_AGENT_NAME", "lifecall-facility-dev"),
+        intake_agent_name=_env("INTAKE_AGENT_NAME", "lifecall-intake-dev"),
         # Test mode is on unless switched off explicitly, so a missing setting can never
         # lead to dialling a real facility.
         test_mode=_env_flag("TEST_MODE", default=True),

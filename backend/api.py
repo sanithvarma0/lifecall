@@ -3,6 +3,8 @@
     POST /api/requests/parse     voice (multipart "audio") or {"text"} -> parsed request, area geocoded
     GET  /api/locate             a device location (lat, lng) or a typed area (q) -> point, area name,
                                  and whether it is inside the prototype's region
+    POST /api/intake             a voice intake: a LiveKit room with LifeCall's intake agent in it, and
+                                 a token for the browser to join it
     POST /api/requests           a confirmed request -> request_id; starts the ADK agent run
     GET  /api/requests/{id}      snapshot: request, ranking, calls and their verified outcomes
     POST /api/requests/{id}/hold approve a hold at a centre that confirmed; resumes the agent
@@ -14,11 +16,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Request
+from livekit import api as lkapi
 from pydantic import BaseModel, Field
 
 from backend import store
@@ -91,6 +96,41 @@ async def locate_point(request: Request, lat: float | None = None, lng: float | 
         except Exception:  # noqa: BLE001  (the card says "your location" without a name)
             log.warning("area name lookup failed", exc_info=True)
     return Located(lat=point[0], lng=point[1], place_name=name, inside=inside, km_from_city=round(km, 1))
+
+
+class IntakeStart(BaseModel):
+    area: str | None = Field(default=None, max_length=80)
+
+
+@router.post("/api/intake", status_code=201)
+async def start_intake(body: IntakeStart, request: Request) -> dict[str, str]:
+    """Open a voice intake: a room, LifeCall's intake agent dispatched into it, and a short-lived
+    token for this browser to join it. The agent can only fill the request; it cannot dial. A few
+    at once across all visitors, so the public console cannot run up model sessions."""
+    settings = request.app.state.settings
+    limits = settings.raw["intake"]
+    s = settings.secrets
+    if not (s.livekit_url and s.livekit_api_key and s.livekit_api_secret):
+        raise HTTPException(status_code=503, detail="voice is not set up on this server")
+    lk = lkapi.LiveKitAPI(s.livekit_url, s.livekit_api_key, s.livekit_api_secret)
+    try:
+        rooms = await lk.room.list_rooms(lkapi.ListRoomsRequest())
+        if sum(r.name.startswith("intake-") for r in rooms.rooms) >= int(limits["max_open"]):
+            raise HTTPException(status_code=429, detail="LifeCall is talking with others right now; type the request, or try again in a minute")
+        room = f"intake-{secrets.token_hex(4)}"
+        await lk.room.create_room(lkapi.CreateRoomRequest(name=room, empty_timeout=int(limits["join_wait_s"]) + 30,
+                                                          departure_timeout=20, max_participants=2))
+        await lk.agent_dispatch.create_dispatch(lkapi.CreateAgentDispatchRequest(
+            agent_name=settings.intake_agent_name, room=room, metadata=json.dumps({"area": body.area})))
+    finally:
+        await lk.aclose()
+    token = (lkapi.AccessToken(s.livekit_api_key, s.livekit_api_secret)
+             .with_identity(f"person-{secrets.token_hex(4)}").with_name("You")
+             .with_grants(lkapi.VideoGrants(room_join=True, room=room, can_publish=True, can_subscribe=True,
+                                            can_publish_data=False))
+             .with_ttl(timedelta(minutes=int(limits["token_minutes"]))).to_jwt())
+    log.info("intake %s opened", room)
+    return {"url": s.livekit_url, "token": token, "room": room}
 
 
 class ConfirmedRequest(BaseModel):

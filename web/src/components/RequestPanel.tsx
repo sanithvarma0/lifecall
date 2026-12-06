@@ -1,11 +1,13 @@
 // The request (HLD section 4 steps 1-2). Where to search comes from the device's location when
-// the page opens, shown in a card that can be changed; speaking or typing is for the need itself
-// (group, kind, units). Gemini reads it, the fields show as chips that can be corrected, the
-// console reads it back, and nothing is called until Confirm. A place named in the request takes
-// over from the device's location.
+// the page opens, shown in a card that can be changed. The need itself (group, kind, units) is
+// told to LifeCall in a live voice conversation (Gemini Live, voiceIntake.ts): it asks for what
+// is missing and reads the request back, while the chips fill in. Typing still works (Gemini
+// reads the text). The chips can be corrected, and nothing is called until Confirm. A place
+// named in the request takes over from the device's location.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, Mic, PhoneCall, Send, Square, TriangleAlert } from "lucide-react";
+import { heardText, useVoiceIntake, type IntakeUpdate, type TalkLine, type TalkStatus, type AgentState } from "../voiceIntake";
 import { api, type Confirmed, type Intake, type Lang } from "../api";
 import { COMPONENT_HELP, COMPONENTS, GROUPS, LANGUAGES, label } from "../labels";
 import { geoState, placeLabel, type Place, type Where } from "../place";
@@ -62,13 +64,6 @@ function useDeviceLocation() {
 type Problem = { title: string; detail?: string } | null;
 
 /** Plain words for what went wrong, and what to do next (critique F31). */
-function micProblem(err: unknown): Problem {
-  const name = (err as DOMException)?.name;
-  if (name === "NotAllowedError" || name === "SecurityError")
-    return { title: "The microphone is blocked.", detail: "Allow it in your browser's site settings, or type the request instead." };
-  if (name === "NotFoundError") return { title: "No microphone was found.", detail: "Type the request instead." };
-  return { title: "The microphone could not start.", detail: "Type the request instead." };
-}
 function readProblem(err: unknown): Problem {
   return { title: "LifeCall could not read that.", detail: `Try again, or say it another way. (${(err as Error).message})` };
 }
@@ -82,10 +77,9 @@ export function RequestPanel({ onConfirmed, onPreview }: {
   const { where, setWhere, device } = useDeviceLocation();
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<"" | "parsing" | "confirming">("");
-  const [recording, setRecording] = useState(false);
   const [problem, setProblem] = useState<Problem>(null);
   const [language, setLanguage] = useState<Lang>("te");
-  const recorder = useRef<MediaRecorder | null>(null);
+  const lastArea = useRef<string | null>(null);
 
   const place = where.state === "ready" ? where.place : null;
   useEffect(() => {
@@ -118,28 +112,37 @@ export function RequestPanel({ onConfirmed, onPreview }: {
     }
   };
 
-  const record = async () => {
-    if (recording) {
-      recorder.current?.stop();
-      return;
-    }
-    setProblem(null);
+  // A place the person names in the conversation is found the way a typed one is.
+  const spokenArea = async (area: string) => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const chunks: Blob[] = [];
-      const rec = new MediaRecorder(stream, { mimeType: "audio/webm" });
-      rec.ondataavailable = (e) => chunks.push(e.data);
-      rec.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        setRecording(false);
-        void read(api.parseAudio(new Blob(chunks, { type: "audio/webm" })));
-      };
-      recorder.current = rec;
-      rec.start();
-      setRecording(true);
-    } catch (err) {
-      setProblem(micProblem(err));
+      const found = await api.locateArea(area);
+      choose({ lat: found.lat, lng: found.lng, name: found.place_name ?? area, source: "spoken" });
+    } catch {
+      setNote(`“${area}” from the conversation was not found near Hyderabad. Edit the area if this is not right.`);
     }
+  };
+
+  // Each change the agent saves fills the chips; a value it has not heard leaves the chip as it is.
+  const onVoice = (u: IntakeUpdate) => {
+    setIntake((prev) => {
+      const base: Intake = prev ?? { group: null, component: null, units: null, area_text: null, urgency: "now",
+                                     language: "en", transcript: "", missing: [...NEEDED], lat: null, lng: null,
+                                     place_name: null };
+      const next = { ...base, group: u.group ?? base.group, component: u.component ?? base.component,
+                     units: u.units ?? base.units, urgency: u.urgency ?? base.urgency };
+      return { ...next, missing: NEEDED.filter((f) => !next[f]) };
+    });
+    if (u.area && u.area !== lastArea.current) {
+      lastArea.current = u.area;
+      void spokenArea(u.area);
+    }
+  };
+  const talk = useVoiceIntake(onVoice);
+  const talking = talk.status === "connecting" || talk.status === "live";
+  const startTalk = () => {
+    setProblem(null);
+    lastArea.current = null;
+    void talk.start(place ? placeLabel(place) : null);
   };
 
   const edit = (patch: Partial<Intake>) => {
@@ -150,13 +153,20 @@ export function RequestPanel({ onConfirmed, onPreview }: {
   };
 
   const ready = !!intake && intake.missing.length === 0 && !!place;
+  const heard = talk.lines.length ? heardText(talk.lines) : intake?.transcript ?? "";
+  // Once the conversation completes the request, LifeCall asks them to tap Confirm: the button sits
+  // in the conversation, under what LifeCall just said, rather than below the fold.
+  const confirmInTalk = ready && talk.lines.length > 0;
+  useEffect(() => {
+    if (confirmInTalk) document.querySelector(".confirm-btn")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [confirmInTalk]);
   const confirm = async () => {
     if (!intake || !place || !ready) return;
     setBusy("confirming");
     try {
       const body: Confirmed = {
         group: intake.group!, component: intake.component!, units: intake.units!, area_text: placeLabel(place),
-        lat: place.lat, lng: place.lng, urgency: intake.urgency, language, transcript: intake.transcript,
+        lat: place.lat, lng: place.lng, urgency: intake.urgency, language, transcript: heard,
       };
       onConfirmed((await api.create(body)).request_id);
     } catch (err) {
@@ -166,33 +176,42 @@ export function RequestPanel({ onConfirmed, onPreview }: {
     }
   };
 
+  const confirmButton = () => (
+    <button className="btn btn-primary btn-block confirm-btn" onClick={confirm} disabled={!ready || busy !== ""}>
+      {busy === "confirming" ? <Loader2 className="spin" size={18} aria-hidden /> : <PhoneCall size={18} aria-hidden />}
+      Confirm and call
+    </button>
+  );
   const stillNeeded = [...(intake?.missing ?? []).map((m) => NAMES[m] ?? m), ...(place ? [] : ["the area"])];
   return (
     <section className="panel glass" aria-labelledby="ask-title">
       <h1 id="ask-title" className="ask-title">What did the doctor ask for?</h1>
-      <p className="ask-sub">Say it or type it, in Telugu, Hindi or English: the blood group, what kind and how many units.</p>
+      <p className="ask-sub">Talk to LifeCall or type it, in Telugu, Hindi or English: the blood group, what kind and how many units.</p>
 
       <WhereCard where={where} device={device} note={note} onChange={choose} disabled={busy !== ""} />
 
-      {!intake && (
+      {!intake && !talking && (
         <>
-          <button className={`mic-big ${recording ? "on" : ""}`} onClick={record} disabled={busy !== ""}>
-            {recording ? <Square size={22} aria-hidden /> : busy === "parsing" ? <Loader2 className="spin" size={22} aria-hidden /> : <Mic size={24} aria-hidden />}
-            {recording ? "Tap when you have finished" : busy === "parsing" ? "Reading your request…" : "Tap and speak"}
+          <button className="mic-big" onClick={startTalk} disabled={busy !== ""}>
+            {busy === "parsing" ? <Loader2 className="spin" size={22} aria-hidden /> : <Mic size={24} aria-hidden />}
+            {busy === "parsing" ? "Reading your request…" : "Talk to LifeCall"}
           </button>
           <p className="or">or type it</p>
         </>
       )}
-      {recording && <p className="rec-note" role="status">Listening… say the blood group, what kind and how many units.</p>}
+      {(talking || talk.lines.length > 0) && (
+        <Conversation status={talk.status} lines={talk.lines} agentState={talk.agentState} onStop={() => void talk.stop()}
+                      action={confirmInTalk ? confirmButton() : null} />
+      )}
+      {talk.problem && <p className="err" role="alert" style={{ marginTop: 14 }}><b>{talk.problem}</b></p>}
 
-      <div className="field-row" style={intake ? { marginTop: 16 } : undefined}>
-        {intake && (
-          <button className={`btn ${recording ? "btn-primary" : "btn-quiet"} send`} onClick={record} disabled={busy !== ""}
-                  aria-label={recording ? "Stop recording" : "Say it again"}>
-            {recording ? <Square size={18} aria-hidden /> : <Mic size={18} aria-hidden />}
+      <div className="field-row" style={intake || talking ? { marginTop: 16 } : undefined}>
+        {intake && !talking && (
+          <button className="btn btn-quiet send" onClick={startTalk} disabled={busy !== ""} aria-label="Talk to LifeCall again">
+            <Mic size={18} aria-hidden />
           </button>
         )}
-        <textarea className="field" rows={2} value={text} disabled={recording} aria-label="Type the request"
+        <textarea className="field" rows={2} value={text} aria-label="Type the request"
                   placeholder="For example: B positive, 3 units packed red cells"
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => {
@@ -207,12 +226,12 @@ export function RequestPanel({ onConfirmed, onPreview }: {
         </button>
       </div>
 
-      {!intake && (
+      {!intake && !talking && (
         <div className="examples">
           <p>Or start from an example:</p>
           <ul>
             {EXAMPLES.map((x) => (
-              <li key={x}><button disabled={busy !== "" || recording} onClick={() => { setText(x); void read(api.parseText(x)); }}>{x}</button></li>
+              <li key={x}><button disabled={busy !== ""} onClick={() => { setText(x); void read(api.parseText(x)); }}>{x}</button></li>
             ))}
           </ul>
         </div>
@@ -222,7 +241,7 @@ export function RequestPanel({ onConfirmed, onPreview }: {
 
       {intake && (
         <div className="parsed">
-          {intake.transcript && <p className="heard">Heard: <q>{intake.transcript}</q></p>}
+          {heard && <p className="heard">Heard: <q>{heard}</q></p>}
           <div className="chips">
             <label className={`chip ${!intake.group ? "missing" : ""}`}>Blood group
               <select value={intake.group ?? ""} onChange={(e) => edit({ group: e.target.value || null })}>
@@ -271,13 +290,47 @@ export function RequestPanel({ onConfirmed, onPreview }: {
             <p>It switches to whatever language the blood bank speaks. You do not need to speak it yourself.</p>
           </details>
 
-          <button className="btn btn-primary btn-block" onClick={confirm} disabled={!ready || busy !== ""}>
-            {busy === "confirming" ? <Loader2 className="spin" size={18} aria-hidden /> : <PhoneCall size={18} aria-hidden />}
-            Confirm and call
-          </button>
+          {!confirmInTalk && confirmButton()}
         </div>
       )}
       <p className="assure"><Check size={16} aria-hidden /> Nothing is called until you confirm. It usually takes about 2 minutes to hear back.</p>
     </section>
+  );
+}
+
+const TALK_STATE: Record<string, string> = {
+  speaking: "LifeCall is speaking",
+  thinking: "LifeCall is thinking…",
+  listening: "Listening… speak any time",
+};
+
+/** The live conversation: who is speaking, the last few lines, and a way to end it. */
+function Conversation({ status, lines, agentState, onStop, action }: {
+  status: TalkStatus; lines: TalkLine[]; agentState: AgentState; onStop: () => void; action: ReactNode;
+}) {
+  const live = status === "live";
+  const state = status === "connecting" ? "Connecting to LifeCall…"
+    : live ? TALK_STATE[agentState] ?? "Listening… speak any time" : "Conversation ended";
+  return (
+    <div className={`talk ${live ? "live" : ""} ${live && agentState === "speaking" ? "speaking" : ""}`}>
+      <div className="talk-head">
+        <span className="talk-state" role="status">
+          {status === "connecting" ? <Loader2 className="spin" size={16} aria-hidden /> : <span className="dot" aria-hidden />}
+          {state}
+        </span>
+        {(live || status === "connecting") && (
+          <button className="btn btn-quiet talk-stop" onClick={onStop}><Square size={14} aria-hidden /> End</button>
+        )}
+      </div>
+      {lines.length > 0 && (
+        <ol className="talk-lines" aria-live="polite">
+          {lines.slice(-6).map((l) => (
+            <li key={l.id} className={l.who}><span className="who">{l.who === "agent" ? "LifeCall" : "You"}</span>
+              <span className="said">{l.text}</span></li>
+          ))}
+        </ol>
+      )}
+      {action}
+    </div>
   );
 }

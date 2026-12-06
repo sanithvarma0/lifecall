@@ -1,0 +1,18 @@
+[Unit]
+Description=LifeCall intake worker (the console's voice, Gemini Live)
+Requires=lifecall-secrets.service
+After=lifecall-secrets.service
+
+[Service]
+User=lifecall
+WorkingDirectory=/opt/lifecall/app
+EnvironmentFile=/run/lifecall/env
+EnvironmentFile=/opt/lifecall/app/deploy/lifecall.env
+ExecStart=/opt/lifecall/app/.venv/bin/python -m voice.intake_worker start
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=600
+
+[Install]
+WantedBy=multi-user.target

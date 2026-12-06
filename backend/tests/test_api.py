@@ -182,3 +182,44 @@ def test_locate_finds_a_typed_area_in_the_region_only(monkeypatch) -> None:
     assert found["place_name"] == "Gachibowli" and found["inside"] is True
     assert client.get("/api/locate", params={"q": "nowhere"}).status_code == 404
     assert client.get("/api/locate").status_code == 422
+
+
+class FakeLiveKit:
+    """LiveKit's server API without the network: records rooms and dispatches."""
+
+    rooms: list = []
+    dispatches: list = []
+
+    def __init__(self, *_):
+        self.room = self
+        self.agent_dispatch = self
+
+    async def list_rooms(self, _):
+        return type("R", (), {"rooms": [type("Room", (), {"name": n})() for n in FakeLiveKit.rooms]})()
+
+    async def create_room(self, req):
+        FakeLiveKit.rooms.append(req.name)
+
+    async def create_dispatch(self, req):
+        FakeLiveKit.dispatches.append((req.agent_name, req.room, req.metadata))
+
+    async def aclose(self):
+        pass
+
+
+def test_an_intake_opens_a_room_with_the_intake_agent_and_caps_how_many_run(monkeypatch) -> None:
+    monkeypatch.setattr(api_module.lkapi, "LiveKitAPI", FakeLiveKit)
+    FakeLiveKit.rooms, FakeLiveKit.dispatches = [], []
+    app, _ = make_app()
+    s = app.state.settings
+    app.state.settings = s.model_copy(update={"secrets": s.secrets.model_copy(update={
+        "livekit_url": "wss://example.livekit.cloud", "livekit_api_key": "k", "livekit_api_secret": "s" * 32})})
+    client = TestClient(app)
+    got = client.post("/api/intake", json={"area": "Gachibowli"})
+    assert got.status_code == 201 and got.json()["room"].startswith("intake-") and got.json()["token"]
+    agent, room, meta = FakeLiveKit.dispatches[0]
+    assert agent == app.state.settings.intake_agent_name and room == got.json()["room"]
+    assert '"Gachibowli"' in meta
+    limit = int(app.state.settings.raw["intake"]["max_open"])
+    FakeLiveKit.rooms = [f"intake-{i}" for i in range(limit)]
+    assert client.post("/api/intake", json={}).status_code == 429
