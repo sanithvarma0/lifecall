@@ -7,7 +7,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 **Status key:** ✅ done · ▶️ next · 🟡 partly done · ⬜ not started · ⏸️ alternative, built only if needed · ✂️ cut · ❓ waiting on the builder
 
 ## Now
-- ▶️ **Next item:** one live check of each judge mode (U4.9), commit, then U6.1 shot list and U5 rehearsals (README done: U4.2, U7.1, U7.2). U2 smoke tests passed on the public URL (6 Dec, ~02:30 IST). Public requests are simulated only (3 simulated blood banks, 0 real; r_1205-203712-ea95 asked the API for a real call and got none); the SMS is a console preview, not sent (r_1205-204317-2830: hold confirmed, SMS tagged "preview only, not sent")
+- ▶️ **Next item:** none for the build: **submitted 6 Dec, 16:47 IST** (confirmation email from Hack2skill). Prototype evaluation runs 7–13 Dec: keep the site up and idle (no restarts while judges may be on it). Optional: U5.2 `demo-final` tag and disk snapshot
 - **Friday is done** apart from F2.6 (copied with the blocks that need it)
 - **Waiting on the builder:** `TEST_MODE_PIN` (L2); VM deploy key (L3)
 
@@ -27,8 +27,8 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | M3 | Parallel calls, agent-driven (dev: 1 real + 1 simulated; demo: 1 real, then 2) | ✅ | Agent-driven batch verified (r_1205-084208-a572, 2 simulated); real + simulated batch verified in S2 |
 | M4 | Console | ✅ | Live run r_1205-091708-4878 watched end to end in the browser (Listen live not built) |
 | M5 | Hold + SMS | ✅ | Works end to end with a simulated blood bank; real SMS delivered to the builder's phone; real hold call run (S6.7) |
-| M6 | Deployed | 🟡 | Public at https://34-100-238-185.sslip.io (U1.8). Smoke tests ✅ (U2). Left: U5 rehearsals; U1.6, U1.9–U1.11 |
-| M7 | Submitted | ⬜ | U6–U8. Deadline Sun 6 Dec, 20:00 |
+| M6 | Deployed | 🟡 | Public on the VM's sslip.io address (U1.8; link shared with judges only). Smoke tests ✅ (U2). Left: U5 rehearsals; U1.6, U1.9–U1.11 |
+| M7 | Submitted | ✅ | 6 Dec 16:47 IST (module closed 23:59). Form: challenge, brief (951 chars), site URL, repo, Drive video, LinkedIn post, deck PDF |
 
 ---
 
@@ -185,7 +185,7 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 | U1.5 | Ops Agent | ✅ | Installed; logs in Cloud Logging not yet checked |
 | U1.6 | Code moved through git with a read-only deploy key | ❓ | Needs L3; the VM runs from copied files for now |
 | U1.7 | `lifecall-api` and `lifecall-facility` services | ✅ | Both running on the VM (API on 127.0.0.1:8000, facility worker health on 8082) |
-| U1.8 | Caddy + HTTPS on sslip.io, web firewall rule | ✅ | **https://34-100-238-185.sslip.io** (6 Dec, 01:55 IST). `deploy/Caddyfile` + `deploy/install_caddy.sh`; Let's Encrypt certificate; http → https; `/internal/*` 403; SSE through Caddy; console built on the laptop and served from `/var/www/lifecall` (Caddy cannot read the app user's home, which holds call transcripts). Firewall rule `lifecall-web` (tcp 80/443). Open site, no login (builder) |
+| U1.8 | Caddy + HTTPS on sslip.io, web firewall rule | ✅ | Live on the VM's sslip.io address (6 Dec, 01:55 IST; link kept out of the repo). `deploy/Caddyfile` + `deploy/install_caddy.sh`; Let's Encrypt certificate; http → https; `/internal/*` 403; SSE through Caddy; console built on the laptop and served from `/var/www/lifecall` (Caddy cannot read the app user's home, which holds call transcripts). Firewall rule `lifecall-web` (tcp 80/443). Open site, no login (builder) |
 | U1.9 | Seed data on the VM | ⬜ | |
 | U1.10 | `deploy.ps1` / `deploy_remote.sh` | ⬜ | |
 | U1.11 | Places key restricted to the VM's IP | ⬜ | |
@@ -220,28 +220,28 @@ _Updated at the end of each build block, alongside `DECISIONS.md`. The plan is `
 ### U5 Rehearse + freeze → M6
 | # | Item | Status | Notes |
 |---|---|---|---|
-| U5.1 | 3 full rehearsals | ⬜ | |
+| U5.1 | 3 full rehearsals | ⏭️ | Skipped (builder's decision, 6 Dec); the recorded simulated run served as the check |
 | U5.2 | `demo-final` tag and disk snapshot | ⬜ | |
 
 ### U6 Video
 | # | Item | Status | Notes |
 |---|---|---|---|
-| U6.1 | `DEMO.md` shot list | ⬜ | Still a stub |
-| U6.2 | Record | ⬜ | |
-| U6.3 | Edit, with English subtitles | ⬜ | 1–2 min |
+| U6.1 | `DEMO.md` shot list | ✅ | Written for a Ring my phone run; the video was cut from a simulated run instead |
+| U6.2 | Record | ✅ | Headless Chrome on the live site, simulated mode; the requester's Telugu lines are a Gemini-made clip fed in as the microphone (captioned) |
+| U6.3 | Edit, with English subtitles | ✅ | 1:58, 1080p, captions, English subtitles, Gemini Live voice-over; `demo_video/` (git-ignored) with `edit.py` to re-cut; uploaded to Drive |
 
 ### U7 README + LinkedIn
 | # | Item | Status | Notes |
 |---|---|---|---|
 | U7.1 | README: problem, architecture, Gemini usage, data sources, how to run | ✅ | Mermaid architecture diagram; "What changed from the submission" (VM not Cloud Run, ADK in-process not Agent Engine, no Pub/Sub or BigQuery) |
 | U7.2 | README: reused / simulated / real parts, safeguards, unit economics, latency, roadmap | ✅ | Reuse table completed (every module that names AgentHire/SevaMitra). Unit economics: an estimate, about $0.90–1.10 per search (6 real calls + hold + SMS) from official prices read on 6 Dec and call sizes measured on the VM (median 48 s); usage logging (S7.1) still not built. Evals section: full regression 13/14, the miss (`bad_line`) passed on 2 re-runs |
-| U7.3 | LinkedIn post | ⬜ | |
+| U7.3 | LinkedIn post | ✅ | Posted 6 Dec with the demo video; public |
 
 ### U8 Submit → M7
 | # | Item | Status | Notes |
 |---|---|---|---|
-| U8.1 | Form: URL, repo link, video, post | ⬜ | |
-| U8.2 | Submit by 20:00 | ⬜ | |
+| U8.1 | Form: URL, repo link, video, post | ✅ | Plus a prototype deck: `docs/LifeCall_Prototype_Deck.pdf` (idea deck updated to the build: real screens, as-built architecture, cost, tests) |
+| U8.2 | Submit by 20:00 | ✅ | 16:47 IST |
 
 ---
 

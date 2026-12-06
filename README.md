@@ -2,8 +2,6 @@
 
 **Build with Google Gemini** hackathon, PS 04 (Open Innovation: Real-World Voice AI). Team *E Nagaraniki Em Aindi*.
 
-**Try it:** https://34-100-238-185.sslip.io (no sign-in; test mode). Simulated blood banks by default; judges can pick "Ring my phone" or "Real blood banks" in the **Who answers** pop-up (see [Safety first](#safety-first-test-mode)).
-
 ## The problem
 In an emergency in India, a family that needs blood still has to phone one blood bank after another. The national stock portal (e-RaktKosh) is often hours out of date, so the only reliable answer is a phone call, made while the family is also trying to look after the patient.
 

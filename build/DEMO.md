@@ -14,7 +14,7 @@ call** answered by the builder playing a blood bank ("Ring my phone"), on a Comp
   the verifier, Vertex AI, Firestore, Compute Engine. (Not Cloud Run; not Agent Engine.)
 
 ## Before recording (10 min)
-1. **Site idle:** https://34-100-238-185.sslip.io/health shows `"runs":0`.
+1. **Site idle:** the site's `/health` shows `"runs":0`.
 2. **Browser:** Chrome, a fresh window, 1440×900 (or full screen at 100% zoom), no other tabs or
    bookmarks bar. Allow the microphone and location for the site. Location should come out as
    Gachibowli (or type "Gachibowli" in the area box).
