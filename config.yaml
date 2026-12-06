@@ -157,7 +157,7 @@ workers:
 # needs blood and fills the request. Short by design; a forgotten tab must not keep a model session.
 intake:
   max_minutes: 5          # the conversation's cap
-  join_wait_s: 30         # how long the agent waits for the browser to join its room
+  join_wait_s: 60         # how long the agent waits for the browser to join its room (a join once took ~30 s, 6 Dec)
   goodbye_wait_s: 8       # most time given to the goodbye before the room closes
   max_open: 3             # intake conversations at once, across all visitors (public console)
   token_minutes: 10       # how long the browser's room token is valid

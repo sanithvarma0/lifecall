@@ -22,6 +22,8 @@ export type TalkStatus = "idle" | "connecting" | "live" | "ended" | "error";
 export type AgentState = "listening" | "thinking" | "speaking" | "";
 
 const TOPIC = "lifecall.intake";
+const AGENT_WAIT_MS = 15_000;
+export const AGENT_MISSING = "LifeCall did not join the conversation. Tap Talk to LifeCall to try again, or type the request.";
 
 /** Lines in order; a segment's line shows its latest text. A transcript segment can arrive as
  *  several streams, each carrying the whole text so far (the person's words, as recognition
@@ -122,6 +124,16 @@ export function useVoiceIntake(onUpdate: (u: IntakeUpdate) => void) {
       await r.localParticipant.setMicrophoneEnabled(true);
       micTrack = r.localParticipant.getTrackPublication(Track.Source.Microphone)?.trackSid ?? "";
       setStatus("live");
+      // If LifeCall is not in the room soon after this browser joined (it gave up waiting, or never
+      // came), say so rather than showing "Listening…" to nobody.
+      window.setTimeout(() => {
+        if (room.current !== r) return;
+        if ([...r.remoteParticipants.values()].some((p) => p.isAgent)) return;
+        setProblem(AGENT_MISSING);
+        setStatus("error");
+        room.current = null;
+        void r.disconnect();
+      }, AGENT_WAIT_MS);
     } catch (err) {
       setProblem(talkProblem(err));
       setStatus("error");

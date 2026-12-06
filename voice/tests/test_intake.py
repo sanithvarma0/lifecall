@@ -43,3 +43,10 @@ def test_instructions_are_requirements_not_scripted_indian_text() -> None:
     text = instructions("Gachibowli") + instructions(None)
     assert not re.search(r"[ऀ-ॿఀ-౿]", text)
     assert "never" in text.lower() and "medical advice" in text
+
+
+def test_the_component_is_asked_in_everyday_words_with_the_doctors_slip_as_the_fallback() -> None:
+    text = instructions("Gachibowli")
+    assert "Never ask for the component by that word" in text
+    assert "packed cells (PRBC), platelets, or plasma (FFP)" in text
+    assert "doctor's slip" in text and "never pick one for them" in text
