@@ -8,18 +8,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, Mic, PhoneCall, Send, Square, TriangleAlert } from "lucide-react";
 import { heardText, useVoiceIntake, type IntakeUpdate, type TalkLine, type TalkStatus, type AgentState } from "../voiceIntake";
+import { Orb, type OrbState } from "../vendor/thinking-orbs/orb.js";
 import { api, type Confirmed, type Intake, type Lang } from "../api";
 import { COMPONENT_HELP, COMPONENTS, GROUPS, LANGUAGES, label } from "../labels";
 import { geoState, placeLabel, type Place, type Where } from "../place";
 import { WhereCard } from "./Where";
 
 const NEEDED = ["group", "component", "units"] as const;
-const NAMES: Record<string, string> = { group: "blood group", component: "what kind", units: "units" };
-const EXAMPLES = [
-  "B positive, 3 units packed red cells",
-  "O negative, 2 units PRBC",
-  "A positive platelets, 4 units",
-];
+const EXAMPLE = "O negative, 2 units PRBC";
 
 // The device's location, found once per visit: a new request reuses it rather than asking again.
 let found: { where: Where; device: Place | null } | null = null;
@@ -154,12 +150,16 @@ export function RequestPanel({ onConfirmed, onPreview }: {
 
   const ready = !!intake && intake.missing.length === 0 && !!place;
   const heard = talk.lines.length ? heardText(talk.lines) : intake?.transcript ?? "";
-  // Once the conversation completes the request, LifeCall asks them to tap Confirm: the button sits
-  // in the conversation, under what LifeCall just said, rather than below the fold.
-  const confirmInTalk = ready && talk.lines.length > 0;
+  const [editing, setEditing] = useState(false);
+  // The fields open only to correct something, or when a typed request left a gap; while LifeCall is
+  // talking it asks for the gaps itself, so the one summary line fills in instead.
+  const showFields = !!intake && (editing || (!talking && intake.missing.length > 0));
+  // Once the request is complete, keep Confirm in view while LifeCall reads it back (the read-back
+  // grows as it speaks, which would push the button below the fold on a phone).
+  const lastLine = talk.lines.at(-1)?.text ?? "";
   useEffect(() => {
-    if (confirmInTalk) document.querySelector(".confirm-btn")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [confirmInTalk]);
+    if (ready && talk.lines.length) document.querySelector(".confirm-btn")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [ready, talk.lines.length, lastLine]);
   const confirm = async () => {
     if (!intake || !place || !ready) return;
     setBusy("confirming");
@@ -176,72 +176,69 @@ export function RequestPanel({ onConfirmed, onPreview }: {
     }
   };
 
-  const confirmButton = () => (
-    <button className="btn btn-primary btn-block confirm-btn" onClick={confirm} disabled={!ready || busy !== ""}>
-      {busy === "confirming" ? <Loader2 className="spin" size={18} aria-hidden /> : <PhoneCall size={18} aria-hidden />}
-      Confirm and call
-    </button>
-  );
-  const stillNeeded = [...(intake?.missing ?? []).map((m) => NAMES[m] ?? m), ...(place ? [] : ["the area"])];
+  const idle = !intake && !talking;
+  const inTalk = talking || talk.lines.length > 0;
   return (
     <section className="panel glass" aria-labelledby="ask-title">
-      <h1 id="ask-title" className="ask-title">What did the doctor ask for?</h1>
-      <p className="ask-sub">Talk to LifeCall or type it, in Telugu, Hindi or English: the blood group, what kind and how many units.</p>
+      {/* Once the conversation starts it is the screen; the question stays for screen readers. */}
+      <h1 id="ask-title" className={`ask-title ${inTalk ? "sr-only" : ""}`}>What did the doctor ask for?</h1>
 
       <WhereCard where={where} device={device} note={note} onChange={choose} disabled={busy !== ""} />
 
-      {!intake && !talking && (
+      {idle && (
         <>
           <button className="mic-big" onClick={startTalk} disabled={busy !== ""}>
             {busy === "parsing" ? <Loader2 className="spin" size={22} aria-hidden /> : <Mic size={24} aria-hidden />}
-            {busy === "parsing" ? "Reading your request…" : "Talk to LifeCall"}
+            <span>{busy === "parsing" ? "Reading your request…" : "Talk to LifeCall"}
+              {busy !== "parsing" && <small>Telugu · Hindi · English</small>}</span>
           </button>
           <p className="or">or type it</p>
         </>
       )}
-      {(talking || talk.lines.length > 0) && (
-        <Conversation status={talk.status} lines={talk.lines} agentState={talk.agentState} onStop={() => void talk.stop()}
-                      action={confirmInTalk ? confirmButton() : null} />
+      {inTalk && (
+        <Conversation status={talk.status} lines={talk.lines} agentState={talk.agentState} onStop={() => void talk.stop()} />
       )}
       {talk.problem && <p className="err" role="alert" style={{ marginTop: 14 }}><b>{talk.problem}</b></p>}
 
-      <div className="field-row" style={intake || talking ? { marginTop: 16 } : undefined}>
-        {intake && !talking && (
-          <button className="btn btn-quiet send" onClick={startTalk} disabled={busy !== ""} aria-label="Talk to LifeCall again">
-            <Mic size={18} aria-hidden />
+      {!talking && (
+        <div className="field-row" style={intake || inTalk ? { marginTop: 16 } : undefined}>
+          {(intake || inTalk) && (
+            <button className="btn btn-quiet send" onClick={startTalk} disabled={busy !== ""} aria-label="Talk to LifeCall again">
+              <Mic size={18} aria-hidden />
+            </button>
+          )}
+          <textarea className="field" rows={2} value={text} aria-label="Type the request"
+                    placeholder="For example: B positive, 3 units packed red cells"
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        if (text.trim() && busy === "") void read(api.parseText(text));
+                      }
+                    }} />
+          <button className="btn btn-quiet send" onClick={() => void read(api.parseText(text))}
+                  disabled={!text.trim() || busy !== ""} aria-label="Read what I typed">
+            <Send size={18} aria-hidden />
           </button>
-        )}
-        <textarea className="field" rows={2} value={text} aria-label="Type the request"
-                  placeholder="For example: B positive, 3 units packed red cells"
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      if (text.trim() && busy === "") void read(api.parseText(text));
-                    }
-                  }} />
-        <button className="btn btn-quiet send" onClick={() => void read(api.parseText(text))}
-                disabled={!text.trim() || busy !== ""} aria-label="Read what I typed">
-          <Send size={18} aria-hidden />
-        </button>
-      </div>
-
-      {!intake && !talking && (
-        <div className="examples">
-          <p>Or start from an example:</p>
-          <ul>
-            {EXAMPLES.map((x) => (
-              <li key={x}><button disabled={busy !== ""} onClick={() => { setText(x); void read(api.parseText(x)); }}>{x}</button></li>
-            ))}
-          </ul>
         </div>
+      )}
+
+      {idle && (
+        <p className="try">Try: <button className="btn-link" disabled={busy !== ""}
+                onClick={() => { setText(EXAMPLE); void read(api.parseText(EXAMPLE)); }}>{EXAMPLE}</button></p>
       )}
 
       {problem && <p className="err" role="alert" style={{ marginTop: 14 }}><b>{problem.title}</b>{problem.detail && <small>{problem.detail}</small>}</p>}
 
-      {intake && (
+      {intake && !showFields && (
+        <div className="need-sum" aria-live="polite">
+          <p>{needParts(intake)}</p>
+          {!talking && <button className="btn-link small" onClick={() => setEditing(true)} disabled={busy !== ""} aria-label="Edit the request">Edit</button>}
+        </div>
+      )}
+
+      {intake && showFields && (
         <div className="parsed">
-          {heard && <p className="heard">Heard: <q>{heard}</q></p>}
           <div className="chips">
             <label className={`chip ${!intake.group ? "missing" : ""}`}>Blood group
               <select value={intake.group ?? ""} onChange={(e) => edit({ group: e.target.value || null })}>
@@ -267,70 +264,85 @@ export function RequestPanel({ onConfirmed, onPreview }: {
               </select>
             </label>
           </div>
-
-          {ready ? (
-            <p className="readback">
-              LifeCall will call licensed blood centres near <b>{placeLabel(place!)}</b> for{" "}
-              <b>{intake.units} units of {label(GROUPS, intake.group)} {label(COMPONENTS, intake.component).replace(/^\w/, (c) => c.toLowerCase())}</b>,
-              needed {intake.urgency === "now" ? "now" : "today"}.
-            </p>
-          ) : (
-            <p className="missing-note"><TriangleAlert size={16} aria-hidden />
-              <span>Still needed: {stillNeeded.join(", ")}.
-                {!place && where.state === "asking" ? " Your location is still being found." : ""}</span></p>
-          )}
-
           <details className="more">
-            <summary>More options</summary>
-            <label>The caller starts in
+            <summary>The caller’s first language</summary>
+            <label>Start in
               <select value={language} onChange={(e) => setLanguage(e.target.value as Lang)}>
                 {LANGUAGES.map(([c, l]) => <option key={c} value={c}>{l}</option>)}
               </select>
             </label>
-            <p>It switches to whatever language the blood bank speaks. You do not need to speak it yourself.</p>
+            <p>It switches to whatever language the blood bank speaks.</p>
           </details>
-
-          {!confirmInTalk && confirmButton()}
+          {editing && intake.missing.length === 0 && (
+            <button className="btn btn-quiet done-edit" onClick={() => setEditing(false)}>Done</button>
+          )}
         </div>
       )}
-      <p className="assure"><Check size={16} aria-hidden /> Nothing is called until you confirm. It usually takes about 2 minutes to hear back.</p>
+
+      {intake && intake.missing.length === 0 && !place && (
+        <p className="missing-note"><TriangleAlert size={16} aria-hidden />
+          <span>{where.state === "asking" ? "Still finding where you are." : "Add the area above to continue."}</span></p>
+      )}
+
+      {intake && (ready || !talking) && (
+        <>
+          <button className="btn btn-primary btn-block confirm-btn" onClick={confirm} disabled={!ready || busy !== ""}>
+            {busy === "confirming" ? <Loader2 className="spin" size={18} aria-hidden /> : <PhoneCall size={18} aria-hidden />}
+            Confirm and call
+          </button>
+          {ready && <p className="assure plain">Answers usually come in about 2 minutes.</p>}
+        </>
+      )}
+      {!ready && <p className="assure"><Check size={16} aria-hidden /> Nothing is called until you confirm.</p>}
     </section>
   );
 }
 
-const TALK_STATE: Record<string, string> = {
-  speaking: "LifeCall is speaking",
-  thinking: "LifeCall is thinking…",
-  listening: "Listening… speak any time",
-};
+/** The request as one line: "2 units · AB positive · Packed red cells (PRBC) · now", with what is
+ *  still missing shown as a quiet gap that LifeCall is asking about. */
+function needParts(i: Intake): ReactNode {
+  const gap = (t: string) => <span className="gap">{t}</span>;
+  return (
+    <>
+      {i.units ? `${i.units} unit${i.units === 1 ? "" : "s"}` : gap("how many units")}
+      {" · "}{i.group ? label(GROUPS, i.group) : gap("blood group")}
+      {" · "}{i.component ? label(COMPONENTS, i.component) : gap("what kind")}
+      {" · "}{i.urgency === "today" ? "today" : "now"}
+    </>
+  );
+}
 
-/** The live conversation: who is speaking, the last few lines, and a way to end it. */
-function Conversation({ status, lines, agentState, onStop, action }: {
-  status: TalkStatus; lines: TalkLine[]; agentState: AgentState; onStop: () => void; action: ReactNode;
+// What LifeCall is doing, as one word and an orb (Thinking Orbs, vendored): cyan while live.
+const TALK_WORD: Record<string, string> = { speaking: "Speaking", thinking: "Thinking", listening: "Listening" };
+const TALK_ORB: Record<string, OrbState> = { speaking: "working", thinking: "reasoning", listening: "idle" };
+
+/** The live conversation: what LifeCall is doing, the last few lines, and a way to end it. */
+function Conversation({ status, lines, agentState, onStop }: {
+  status: TalkStatus; lines: TalkLine[]; agentState: AgentState; onStop: () => void;
 }) {
   const live = status === "live";
-  const state = status === "connecting" ? "Connecting to LifeCall…"
-    : live ? TALK_STATE[agentState] ?? "Listening… speak any time" : "Conversation ended";
+  const connecting = status === "connecting";
+  const word = connecting ? "Connecting…" : live ? TALK_WORD[agentState] ?? "Listening" : "Conversation ended";
+  const orb: OrbState = connecting ? "waiting" : live ? TALK_ORB[agentState] ?? "idle" : "idle";
   return (
-    <div className={`talk ${live ? "live" : ""} ${live && agentState === "speaking" ? "speaking" : ""}`}>
+    <div className={`talk ${live ? "live" : ""}`}>
       <div className="talk-head">
         <span className="talk-state" role="status">
-          {status === "connecting" ? <Loader2 className="spin" size={16} aria-hidden /> : <span className="dot" aria-hidden />}
-          {state}
+          <Orb state={orb} size={22} paused={!live && !connecting} className="talk-orb" />
+          {word}
         </span>
-        {(live || status === "connecting") && (
+        {(live || connecting) && (
           <button className="btn btn-quiet talk-stop" onClick={onStop}><Square size={14} aria-hidden /> End</button>
         )}
       </div>
       {lines.length > 0 && (
         <ol className="talk-lines" aria-live="polite">
-          {lines.slice(-6).map((l) => (
+          {lines.slice(-3).map((l) => (
             <li key={l.id} className={l.who}><span className="who">{l.who === "agent" ? "LifeCall" : "You"}</span>
               <span className="said">{l.text}</span></li>
           ))}
         </ol>
       )}
-      {action}
     </div>
   );
 }

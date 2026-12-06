@@ -214,7 +214,8 @@ export function statusLine(view: View, place: string): { text: string; tone: Ton
   const hold = view.hold;
   if (hold) {
     const at = hold.facility || "the centre";
-    if (hold.status === "held") return { text: `${at} is keeping the units aside for you.`, tone: "ok" };
+    // The Go here card names the centre; this line only says where things stand.
+    if (hold.status === "held") return { text: "Kept aside for you.", tone: "ok" };
     if (hold.withoutHold && view.sms) return { text: `Details ready for ${at}. They are not keeping it aside.`, tone: "ok" };
     if (hold.status === "calling") return { text: `Calling ${at} back to ask them to keep it aside…`, tone: "calling" };
     if (["not_held", "refused", "failed"].includes(hold.status))

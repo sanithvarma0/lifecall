@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accuracyText, DEMO_PLACE, geoState, outsideText, placeLabel, sourceText } from "./place";
+import { accuracyText, DEMO_PLACE, geoState, outsideText, placeLabel, sourceShort } from "./place";
 
 describe("the location card's words", () => {
   it("says how far off the device's fix may be, in metres or kilometres", () => {
@@ -15,8 +15,10 @@ describe("the location card's words", () => {
   });
 
   it("always labels the demo location as a demo", () => {
-    expect(sourceText(DEMO_PLACE)).toMatch(/^Demo location/);
-    expect(sourceText({ ...DEMO_PLACE, source: "device", accuracyM: 50 })).toBe("From your device's location, within about 50 m");
+    expect(sourceShort(DEMO_PLACE)).toBe("demo location");
+    // A close fix needs no qualifier; one that may be off by over half a kilometre says so.
+    expect(sourceShort({ ...DEMO_PLACE, source: "device", accuracyM: 50 })).toBe("your location");
+    expect(sourceShort({ ...DEMO_PLACE, source: "device", accuracyM: 1240 })).toBe("your location, within about 1.2 km");
   });
 
   it("rounds the distance from Hyderabad, and treats only code 1 as location turned off", () => {

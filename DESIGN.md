@@ -279,7 +279,9 @@ All three are self-hosted through Fontsource; nothing loads from a font CDN.
 - **Quote** (500, 19px, 1.55; 22px on the lead tile): the blood bank's words that prove the headline. Facts below use the 14px muted quote.
 
 ### Named Rules
-**The Their-Words-First Rule.** Every answer's proving quote sits directly under its headline, before other facts, actions, transcripts or the summary, in the script font at reading size, with a green-shield caption that says it was checked against the call transcript.
+**The Their-Words-First Rule.** Every answer's proving quote sits directly under its headline, before other facts, actions, transcripts or the summary, in the script font at reading size, with a green-shield caption that says it was checked against the call ("Their words, checked against the call"). One caption per card: the quotes under other facts in the same card ("Bring" and the rest) are smaller and muted, with no caption of their own.
+
+**The Say-It-Once Rule.** Each screen states the request, the reassurance and the proof caption once. The request is one summary line ("2 units · AB positive · Packed red cells (PRBC) · now"); its fields open only on Edit or when something typed is missing. "Nothing is called until you confirm" shows until the request is ready; then "Answers usually come in about 2 minutes" sits under Confirm instead. Explanations (what PRBC is, the caller's first language, the agent's steps and ranked summary) are one tap away.
 
 **The No-Kicker Rule.** No eyebrow or kicker text above a heading. A heading states its subject itself.
 
@@ -289,7 +291,7 @@ Wide screens (1024px and up): the map is fixed and full-bleed; a 52px glass top 
 
 The bento is a container-query grid on the right rail: one column below 560px of rail width, two above. The lead tile (best confirmed answer), an open hold form, the Go here card, and an odd last tile span both columns.
 
-Phones and tablets (below 1024px): one scrolling column. The top bar becomes sticky and full-width with the test-mode strip on its own row; the map becomes a 240px strip (62vh when "Bigger map" is tapped); the legend sits flat under it; rails stack with a 12px gap. Once a centre keeps the units aside, the answers rail moves above the request.
+Phones and tablets (below 1024px): one scrolling column. The top bar becomes sticky and full-width with the test-mode strip on its own row; the map becomes a 240px strip (62vh when "Bigger map" is tapped); the legend shows only over the bigger map; the example answer and the long test-mode clause are hidden; rails stack with a 12px gap. Once a centre keeps the units aside, the answers rail moves above the request.
 
 Rhythm: 16px between panels (12px on phones), 22px panel padding (18px on phones), 18px tile padding, 8-14px inside groups. Tap targets are 44px minimum (40px for small chips and summaries).
 
@@ -330,22 +332,27 @@ The dashed line is reserved: a dashed border or dashed outline (offset 3px) mean
 
 ### Cards / Containers
 - **Glass panel:** see Elevation; 20px corners, 22px padding.
-- **Centre tile:** 18px padding, 12px internal gap; border takes the status colour; arrives with a 10px rise. Order inside: header (rank badge, name, pill) → simulated tag and portal hint → headline → quote → other facts → "Not confirmed" → actions → transcript (open while live).
+- **Centre tile:** 18px padding, 12px internal gap; border takes the status colour; arrives with a 10px rise. Order inside: header (rank badge, name, pill) → simulated tag and portal hint → headline → quote → other facts (never "In stock" again when the pill and headline already say it) → "Not confirmed: [facts]" → actions → transcript (open while live).
+- **Compact tile:** once a centre keeps the units aside, the other centres shrink to header, simulated tag, headline, quote and "Read the call"; no portal hint or other facts.
 - **Rank badge:** 26px circle matching the pin: dark with a light ring when ranked, cyan when calling, green or red with a dark ring when answered, plus the dashed outline when simulated.
 
 ### Inputs / Fields
 - **Style:** dark field fill, 1px well edge, 12px corners, 48px (44px for chips).
 - **Focus:** edge brightens to white at 60% with a 3px white haze; never a neon ring.
 - **Missing:** amber edge over amber wash, with an amber note.
+- **Request summary:** a well holding the request as one line at 20px/680, "Edit" on the right. Values not heard yet show as faint italic words ("blood group", "what kind") while LifeCall asks for them.
+
+### Voice conversation
+A well under the location card: an orb (Thinking Orbs, vendored in `web/src/vendor/thinking-orbs`) and one word for what LifeCall is doing (Connecting, Speaking, Thinking, Listening), the End button, and the last three lines. The orb is cyan while the conversation is live and faint grey when it ends; it does not glow, and it holds still under reduced motion. Its states: speaking is *working*, thinking is *reasoning*, listening is *idle*, connecting is *waiting*. The question heading is visually hidden while talking. The orb is used only here: never on tiles or the map, where the pins already show a live call.
 
 ### Navigation
 - **Top bar:** glass, LifeCall droplet and name left with "calls by Gemini Live", the amber test-mode strip (status, not a control), Safeguards link right.
 
 ### Go here card
-The final answer after a hold: green-edged glass spanning the bento, rank badge and "Go to [centre]" as display type, green "Kept aside for you" line, address, Open in Maps (primary), simulated tag, what to bring with its quote, the call-back quote, transcripts, and the SMS preview collapsed.
+The final answer after a hold: green-edged glass spanning the bento, rank badge and "Go to [centre]" as display type, green "Kept aside for you" line with the call-back quote directly under it ("Checked against the call back"), address, Open in Maps (primary), simulated tag, what to bring with its quote (muted, no caption), transcripts, and the SMS preview collapsed.
 
 ### Map pins and legend
-Grey 10px dots for licensed centres; 26px numbered circles for ranked or called ones, coloured by state, dashed outline when simulated, scaled 1.35x when their tile is focused. The legend is a small glass key (ranked, being called, has it, none, simulated).
+Grey 10px dots for licensed centres; 26px numbered circles for ranked or called ones, coloured by state, dashed outline when simulated, scaled 1.35x when their tile is focused. The legend is a small glass key (ranked, being called, has it, none, simulated). On phones it shows only over the bigger map, so the answer follows the map strip directly; the tiles carry the same numbers and colours.
 
 ### Safeguards dialog
 Strong glass, max 1040px; amber hero for test mode, a grid of well cards for the rules, and a tabular audit log with green allowed and red refused.
@@ -355,11 +362,11 @@ Strong glass, max 1040px; amber hero for test mode, a grid of well cards for the
 ### Do:
 - **Do** keep neon for status only: cyan calling, green confirmed, red none, amber test mode.
 - **Do** use the near-white action fill with dark ink for every primary action, and the white focus ring.
-- **Do** give every answer its quote directly under the headline, in the script font at reading size, with the "checked against the call transcript" caption.
+- **Do** give every answer its quote directly under the headline, in the script font at reading size, with the "checked against the call" caption, once per card.
 - **Do** mark everything simulated with the dashed outline or dashed tag.
 - **Do** keep a tile's rank badge identical in number and state to its map pin, and link them on hover, focus and tap.
 - **Do** keep the map tiles dimmed and the pins at full strength.
-- **Do** put judge material (agent steps, transcripts, summary) in collapsed sections one tap away.
+- **Do** put judge material in collapsed sections one tap away: "How LifeCall did this" (agent steps, first-answer time, ranked summary) and the transcripts.
 
 ### Don't:
 - **Don't** put glow on anything that is not being called right now.
@@ -368,3 +375,4 @@ Strong glass, max 1040px; amber hero for test mode, a grid of well cards for the
 - **Don't** fill a resting button with cyan, green, red or amber; the only neon action state is the microphone turning red while it records.
 - **Don't** show a fact without its quote, or hide the test-mode strip or a simulated tag.
 - **Don't** stack glass on glass; separate content inside a panel with wells and hairlines.
+- **Don't** restate the request, the reassurance or the proof caption on the same screen (Say-It-Once).

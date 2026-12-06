@@ -2,13 +2,13 @@
 // separate actions: ask it to keep the units aside (a call back, S6) or just send the details. Once
 // a centre keeps them aside, the "Go here" card leads and takes that centre's calls into it: where,
 // until when, what to bring, and the words that prove it; the other centres stay as tiles below.
-// Each tile carries its pin's number. The agent's ranked summary (checked in code) sits last.
+// Each tile carries its pin's number. The agent's ranked summary is in "How LifeCall did this".
 
 import { useState } from "react";
 import { CheckCircle2, Hand, Loader2, MapPinned, MessageSquareText, Navigation, Plus, Send, XCircle } from "lucide-react";
 import { api, type Pin } from "../api";
-import { COMPONENTS, FACT_LABELS, GROUPS, label } from "../labels";
-import { centres, holdCall, holdDone, keptUntil, rankOf, type CallView, type Summary, type View } from "../view";
+import { COMPONENTS, FACT_LABELS, GROUPS, label, scriptLang } from "../labels";
+import { centres, holdCall, holdDone, keptUntil, rankOf, type CallView, type View } from "../view";
 import { CentreTile, Facts, Quote, RankBadge, Transcript } from "./Activity";
 
 type Need = { group: string; component: string; units: number } | undefined;
@@ -38,13 +38,9 @@ export function Answers({ view, requestId, need, pins, focus, onFocus, onNew }: 
 
   return (
     <>
-      {!done && (
-        <header className="answers-head glass">
-          <h2>Answers</h2>
-          <p>{list.length
-            ? "Each answer shows the blood bank’s own words, checked against the call before it is shown."
-            : "LifeCall is finding the nearest licensed centres. Answers appear here as each blood bank replies."}</p>
-        </header>
+      {/* Only until the first centre appears: after that the tiles speak for themselves. */}
+      {!done && !list.length && (
+        <p className="answers-head glass">LifeCall is finding the nearest licensed centres. Answers appear here as each blood bank replies.</p>
       )}
 
       {view.failed && (
@@ -78,7 +74,7 @@ export function Answers({ view, requestId, need, pins, focus, onFocus, onNew }: 
           const open = form?.facilityId === c.facilityId;
           return (
             <CentreTile key={c.callId} call={c} rank={rankOf(view, c.facilityId)} hint={view.hints[c.facilityId]}
-                        lead={c.facilityId === lead && !open}
+                        lead={c.facilityId === lead && !open} compact={done}
                         wide={open || c.callId === lone} focused={focus === c.facilityId} onFocus={onFocus}>
               {canAct && !open && (
                 <div className="tile-actions">
@@ -105,7 +101,6 @@ export function Answers({ view, requestId, need, pins, focus, onFocus, onNew }: 
                       focused={focus === proofCall.facilityId} onFocus={onFocus} />
         )}
 
-        {(view.summary || hold?.summary) && <SummaryBlock summary={view.summary} after={hold?.summary ?? null} />}
       </div>
     </>
   );
@@ -146,14 +141,13 @@ function HoldForm({ requestId, call, need, kind, onClose }: {
       {details ? (
         <>
           <h4>Send me the details for {call.facility}</h4>
-          <p>You get the address, a map link and what to bring. They are <b>not</b> asked to keep the units aside, so call
-            them before you go. Test mode: the SMS is shown here as a preview, not sent.</p>
+          <p>The address, a map link and what to bring. They are <b>not</b> asked to keep the units aside, so call them
+            before you go.</p>
         </>
       ) : (
         <>
           <h4>Ask {call.facility} to keep {units} aside</h4>
-          <p>LifeCall calls them back and asks them to keep the units for you. It costs nothing; they decide how long.
-            Test mode: the call goes to the same simulated blood bank, and the SMS is shown here as a preview.</p>
+          <p>LifeCall calls them back and asks them to keep the units for you. It costs nothing; they decide how long.</p>
           <label className="field-label">Patient’s name (optional, so they can keep it under that name)
             <input type="text" value={name} maxLength={60} autoComplete="off" onChange={(e) => setName(e.target.value)} />
           </label>
@@ -224,6 +218,8 @@ function GoHere({ view, pins, onNew }: { view: View; pins: Pin[]; onNew: () => v
           ? `Kept aside for you${units ? `: ${units.value} unit${units.value === "1" ? "" : "s"}` : ""}${until ? `, until ${until}` : length ? `, for ${length.value}` : ""}`
           : "Available, but not kept aside. Call them before you go."}
       </p>
+      {/* The words that prove the line above sit right under it (Their-Words-First). */}
+      {proof && <Quote fact={proof} caption={held ? "Checked against the call back" : undefined} />}
       {address && <p className="addr">{address}</p>}
       <div className="actions">
         {maps && (
@@ -231,14 +227,13 @@ function GoHere({ view, pins, onNew }: { view: View; pins: Pin[]; onNew: () => v
             <Navigation size={18} aria-hidden /> Open in Maps
           </a>
         )}
-        {simulated && <span className="tag-sim">Simulated blood bank: this centre was not really called</span>}
+        {simulated && <span className="tag-sim">Simulated blood bank: not really called</span>}
       </div>
       <div className="bring">
         <h3>{FACT_LABELS.documents}</h3>
         <p className="val">{documents ? documents.value : "Ask the centre what to bring."}</p>
-        {documents && <Quote fact={documents} caption="In their words, checked against the call transcript" />}
+        {documents && <q lang={scriptLang(documents.quote)}>{documents.quote}</q>}
       </div>
-      {proof && <Quote fact={proof} caption={held ? "What they said on the call back, checked against the transcript" : undefined} />}
       <Facts facts={extra} />
       <div className="calls">
         {availability && <Transcript call={availability} label={`Read the first call (${availability.lines.length} lines)`} />}
@@ -256,18 +251,5 @@ function GoHere({ view, pins, onNew }: { view: View; pins: Pin[]; onNew: () => v
       {/* On a phone this card comes first, so the way to start over is here too, not only at the page end. */}
       <button className="btn btn-quiet phone-only" onClick={onNew}><Plus size={16} aria-hidden /> New request</button>
     </section>
-  );
-}
-
-function SummaryBlock({ summary, after }: { summary: Summary | null; after: Summary | null }) {
-  const by = (s: Summary) => s.written_by === "agent"
-    ? "Written by the agent (Gemini, ADK) from verified facts; every number checked in code."
-    : `Rebuilt in code from verified facts: the agent’s version stated ${s.problems.join(", ")}, which no call confirmed.`;
-  return (
-    <details className="summary glass span">
-      <summary>Read the agent’s ranked summary</summary>
-      {summary && <><pre>{summary.text}</pre><p className="by">{by(summary)}</p></>}
-      {after && <><pre>{after.text}</pre><p className="by">{by(after)}</p></>}
-    </details>
   );
 }

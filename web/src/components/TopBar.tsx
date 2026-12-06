@@ -27,7 +27,8 @@ export function TopBar() {
       </div>
       <p className={`testmode ${off ? "off" : ""}`} role="status">
         {off ? <ShieldAlert size={16} aria-hidden /> : <FlaskConical size={16} aria-hidden />}
-        {off ? "Test mode off: every call is refused" : "Test mode · simulated blood banks, no real centre is called"}
+        {off ? "Test mode off: every call is refused"
+          : <span>Test mode · simulated blood banks<span className="wide-only">, no real centre is called</span></span>}
       </p>
       <button ref={opener} className="btn-link" onClick={() => setShowRules(true)}>
         <ShieldCheck size={16} aria-hidden /> Safeguards

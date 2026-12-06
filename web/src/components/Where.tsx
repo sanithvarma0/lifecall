@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { Loader2, LocateFixed, MapPin, MapPinOff, Search } from "lucide-react";
 import { api } from "../api";
-import { DEMO_PLACE, outsideText, placeLabel, sourceText, type Place, type Where } from "../place";
+import { DEMO_PLACE, outsideText, placeLabel, sourceShort, type Place, type Where } from "../place";
 
 interface Props {
   where: Where;
@@ -112,8 +112,8 @@ export function WhereCard({ where, device, note, onChange, disabled }: Props) {
     <div className="where" role="status" aria-live="polite">
       <div className="where-line">
         <MapPin size={18} aria-hidden className="where-pin" />
-        <span className="where-main"><b>Near {placeLabel(place)}</b><small>{sourceText(place)}</small></span>
-        {!editing && <button className="btn-link small" onClick={() => setEditing(true)} disabled={disabled}>Edit</button>}
+        <span className="where-main one"><b>Near {placeLabel(place)}</b> <small>· {sourceShort(place)}</small></span>
+        {!editing && <button className="btn-link small" onClick={() => setEditing(true)} disabled={disabled} aria-label="Change the area">Edit</button>}
       </div>
       {note && <p className="where-problem">{note}</p>}
       {!editing && device && place.source !== "device" && (

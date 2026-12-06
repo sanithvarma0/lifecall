@@ -6,19 +6,27 @@
 import type { ReactNode } from "react";
 import { Bot, CheckCircle2, ChevronDown, Loader2, ShieldCheck } from "lucide-react";
 import { BEHAVIOURS, FACT_LABELS, OUTCOMES, STATUSES, TOOLS, answeredBy, scriptLang } from "../labels";
-import { LIVE, type CallView, type Hint, type Step, type VerifiedFact } from "../view";
+import { LIVE, type CallView, type Hint, type Step, type Summary, type VerifiedFact } from "../view";
 
-export function AgentSteps({ steps, notices, requestId }: { steps: Step[]; notices: string[]; requestId: string }) {
+/** For judges, one tap away: the agent's steps, its ranked summary (checked in code) and how long the
+ *  first confirmed answer took. Nothing here is needed to act on the answer. */
+export function AgentSteps({ steps, notices, requestId, summary, after, first }: {
+  steps: Step[]; notices: string[]; requestId: string; summary: Summary | null; after: Summary | null; first: string | null;
+}) {
   if (!steps.length && !notices.length) return null;
   const running = steps.findLast((s) => s.status !== "done");
+  const by = (s: Summary) => s.written_by === "agent"
+    ? "Written by the agent from verified facts; every number checked in code."
+    : `Rebuilt in code from verified facts: the agent’s version stated ${s.problems.join(", ")}, which no call confirmed.`;
   return (
     <details className="agent glass">
       <summary>
         <Bot size={18} aria-hidden />
-        <span>See what the agent did <small>· Gemini, ADK</small></span>
+        <span>How LifeCall did this <small>· Gemini, ADK</small></span>
         <ChevronDown className="chev" size={18} aria-hidden />
       </summary>
       {running && <p className="sr-only">Now: {TOOLS[running.tool] ?? running.tool}</p>}
+      {first && <p className="first">First confirmed answer after <span className="num">{first}</span>.</p>}
       <ol>
         {steps.map((s, i) => (
           <li key={i} className={s.status}>
@@ -28,6 +36,13 @@ export function AgentSteps({ steps, notices, requestId }: { steps: Step[]; notic
         ))}
       </ol>
       {notices.map((n, i) => <p key={i} className="notice">{n}</p>)}
+      {(summary || after) && (
+        <div className="ranked">
+          <h3>The agent’s ranked summary</h3>
+          {summary && <><pre>{summary.text}</pre><p className="by">{by(summary)}</p></>}
+          {after && <><pre>{after.text}</pre><p className="by">{by(after)}</p></>}
+        </div>
+      )}
       <p className="ref">Reference: {requestId}</p>
     </details>
   );
@@ -64,7 +79,7 @@ export function Quote({ fact, caption }: { fact: VerifiedFact; caption?: string 
   return (
     <figure className="quote">
       <q lang={scriptLang(fact.quote)}>{fact.quote}</q>
-      <figcaption><ShieldCheck size={14} aria-hidden /> {caption ?? "Their words, checked against the call transcript"}</figcaption>
+      <figcaption><ShieldCheck size={14} aria-hidden /> {caption ?? "Their words, checked against the call"}</figcaption>
     </figure>
   );
 }
@@ -117,8 +132,10 @@ export function Transcript({ call, label, open }: { call: CallView; label?: stri
   );
 }
 
-export function CentreTile({ call, rank = 0, hint, lead, focused, wide, onFocus, title, children }: {
+export function CentreTile({ call, rank = 0, hint, lead, focused, wide, compact, onFocus, title, children }: {
   call: CallView;
+  /** After a centre keeps the units aside, the others shrink to name, answer and proof. */
+  compact?: boolean;
   rank?: number;
   hint?: Hint;
   lead?: boolean;
@@ -131,11 +148,13 @@ export function CentreTile({ call, rank = 0, hint, lead, focused, wide, onFocus,
   const t = tone(call);
   const verified = call.outcome != null;
   const head = headline(call);
-  const rest = call.facts.filter((f) => f !== head.fact);
+  // The pill and the headline already say whether they have it, so "In stock: yes" is not repeated.
+  const said = call.outcome === "available" || call.outcome === "not_available";
+  const rest = call.facts.filter((f) => f !== head.fact && !(said && f.name === "available"));
   const pillText = verified ? (OUTCOMES[call.outcome!] ?? call.outcome) : (STATUSES[call.status] ?? call.status);
   return (
     <article id={`centre-${call.facilityId}`} tabIndex={-1}
-             className={`tile glass ${t === "calling" ? "live" : t} ${lead ? "lead" : ""} ${wide ? "open" : ""} ${focused ? "focus" : ""}`}
+             className={`tile glass ${t === "calling" ? "live" : t} ${lead ? "lead" : ""} ${wide ? "open" : ""} ${compact ? "compact" : ""} ${focused ? "focus" : ""}`}
              onMouseEnter={() => onFocus?.(call.facilityId)} onMouseLeave={() => onFocus?.(null)}
              onFocus={() => onFocus?.(call.facilityId)}>
       <header className="tile-head">
@@ -147,7 +166,7 @@ export function CentreTile({ call, rank = 0, hint, lead, focused, wide, onFocus,
         <span className="tag-sim" title={call.behaviour ? `Simulation: ${BEHAVIOURS[call.behaviour] ?? call.behaviour}` : undefined}>
           {answeredBy(call.answeredBy)}
         </span>
-        {hint && (
+        {hint && !compact && (
           <span className="portal">Portal hint, not an answer: e-RaktKosh {hint.available ? `shows ${hint.units ?? "some"} unit${hint.units === 1 ? "" : "s"}` : "shows none"}
             {hint.age_min != null ? (hint.age_min === 0 ? ", live" : `, ${Math.round(hint.age_min / 60)} h old`) : ""}</span>
         )}
@@ -157,9 +176,9 @@ export function CentreTile({ call, rank = 0, hint, lead, focused, wide, onFocus,
       {verified && head.fact && <Quote fact={head.fact} />}
       {verified && call.facts.length === 0 && <p className="unconfirmed">No fact was confirmed on this call.</p>}
 
-      {verified && <Facts facts={rest} />}
-      {verified && call.notConfirmed.length > 0 && (
-        <p className="unconfirmed"><b>Not confirmed:</b> {call.notConfirmed.map((n) => FACT_LABELS[n] ?? n).join(", ")}. The blood bank did not say it clearly enough to check.</p>
+      {verified && !compact && <Facts facts={rest} />}
+      {verified && !compact && call.notConfirmed.length > 0 && (
+        <p className="unconfirmed"><b>Not confirmed:</b> {call.notConfirmed.map((n) => FACT_LABELS[n] ?? n).join(", ")}</p>
       )}
 
       {!verified && call.liveFacts.length > 0 && (

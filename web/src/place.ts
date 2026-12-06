@@ -34,16 +34,18 @@ export function placeLabel(p: Place): string {
   return p.name ?? "your location";
 }
 
-export function sourceText(p: Place): string {
+/** The short source shown beside the place in the one-line card. A device fix is only qualified
+ *  when it may be off by more than half a kilometre, which would change which centres are near. */
+export function sourceShort(p: Place): string {
   switch (p.source) {
     case "device":
-      return `From your device's location${p.accuracyM ? `, ${accuracyText(p.accuracyM)}` : ""}`;
+      return p.accuracyM && p.accuracyM > 500 ? `your location, ${accuracyText(p.accuracyM)}` : "your location";
     case "typed":
-      return "Typed by you";
+      return "typed by you";
     case "spoken":
-      return "From your request";
+      return "from your request";
     case "demo":
-      return "Demo location: this prototype covers Hyderabad only";
+      return "demo location";
   }
 }
 

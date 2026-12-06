@@ -111,7 +111,8 @@ export default function App() {
               <small>It may have expired. Start a new one. ({error})</small>
               <button className="btn btn-quiet" onClick={fresh}><Plus size={16} aria-hidden /> New request</button></p>
           )}
-          {requestId && <AgentSteps steps={view.steps} notices={view.notices} requestId={requestId} />}
+          {requestId && <AgentSteps steps={view.steps} notices={view.notices} requestId={requestId}
+                                    summary={view.summary} after={view.hold?.summary ?? null} first={firstAnswer(view)} />}
         </aside>
 
         <section className="rail rail-right" aria-label="Answers">
@@ -122,6 +123,11 @@ export default function App() {
       </main>
     </div>
   );
+}
+
+/** How long the first confirmed answer took, for "How LifeCall did this". */
+function firstAnswer(view: View): string | null {
+  return view.startedAt && view.firstConfirmedAt ? mmss(Date.parse(view.firstConfirmedAt) - Date.parse(view.startedAt)) : null;
 }
 
 function CurrentRequest({ view, snapshot, connected, onNew }: {
@@ -141,7 +147,6 @@ function CurrentRequest({ view, snapshot, connected, onNew }: {
     return () => clearInterval(timer);
   }, [live]);
   const elapsed = view.startedAt && live ? mmss(now - Date.parse(view.startedAt)) : null;
-  const first = view.startedAt && view.firstConfirmedAt ? mmss(Date.parse(view.firstConfirmedAt) - Date.parse(view.startedAt)) : null;
 
   return (
     <section className="panel glass current" aria-labelledby="need-title">
@@ -149,14 +154,18 @@ function CurrentRequest({ view, snapshot, connected, onNew }: {
         {r.need.units} units · {label(GROUPS, r.need.group)} · {label(COMPONENTS, r.need.component)}
       </h1>
       <p className="where"><MapPin size={16} aria-hidden /> Near {r.area_text}</p>
-      {r.transcript && <p className="heard">You said: <q>{r.transcript}</q></p>}
+      {r.transcript && (
+        <details className="said">
+          <summary>Read what you said</summary>
+          <q>{r.transcript}</q>
+        </details>
+      )}
 
       <div className={`status-line ${status.tone}`} role="status" aria-live="polite">
         <span className="dot" aria-hidden />
         <span>{status.text}</span>
         {elapsed && <span className="timer num">{elapsed}</span>}
       </div>
-      {first && <p className="status-sub">First confirmed answer after <span className="num">{first}</span>.</p>}
       {!connected && <p className="conn-lost">Reconnecting to the live updates…</p>}
 
       {!leaving ? (
@@ -179,16 +188,13 @@ function CurrentRequest({ view, snapshot, connected, onNew }: {
   );
 }
 
-/** Before a request: what an answer will look like, so the proof is visible from the first screen. */
+/** Before a request, on wide screens: what an answer will look like, so the proof is visible from the
+ *  first screen. Phones skip it: there it would sit below the form and only lengthen the page. */
 function Example() {
   return (
     <section className="example glass" aria-labelledby="example-title">
-      <h2 id="example-title">What you will see</h2>
-      <ol className="how">
-        <li><span><b>LifeCall phones several licensed blood centres at once</b>, in Telugu, Hindi or English.</span></li>
-        <li><span><b>Each answer shows the blood bank’s own words</b>, checked against the call before it is shown.</span></li>
-        <li><span><b>You choose a centre</b>; LifeCall asks them to keep the units aside and gives you the address and what to bring.</span></li>
-      </ol>
+      <h2 id="example-title">An answer looks like this</h2>
+      <p>LifeCall phones several licensed blood centres at once and shows each answer in the blood bank’s own words.</p>
       <article className="tile ok" aria-label="Example answer">
         <header className="tile-head">
           <span className="rank ok sim" aria-hidden>1</span>
@@ -199,7 +205,7 @@ function Example() {
         <p className="headline">30 units in stock</p>
         <figure className="quote">
           <q lang="te">కరెంట్ గా 30 యూనిట్స్ ఉన్నాయి</q>
-          <figcaption><ShieldCheck size={14} aria-hidden /> Their words, checked against the call transcript</figcaption>
+          <figcaption><ShieldCheck size={14} aria-hidden /> Their words, checked against the call</figcaption>
         </figure>
       </article>
     </section>

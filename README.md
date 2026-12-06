@@ -90,6 +90,7 @@ LifeCall reuses parts of two earlier projects by the same builder. The problem, 
 | AgentHire | Dial guard, event stream, API shell, settings, typed models | `backend/guardrails.py`, `backend/events.py`, `backend/main.py`, `backend/settings.py`, `backend/models.py` (all adapted) |
 | AgentHire | Console store and live map | `web/src/store.ts`, `web/src/components/LiveMap.tsx` (adapted) |
 | **SevaMitra** (Paytm merchant voice agent) | Twilio + LiveKit SIP set-up script | `scripts/setup_phone.py` |
+| **Thinking Orbs** by Yogesh (MIT, `@yogesharc/thinking-orbs` 0.1.2, thinkingorbs.com) | The animated orb showing what LifeCall is doing in the voice conversation | `web/src/vendor/thinking-orbs/` (copied unchanged, with its licence) |
 
 ### What changed from the submission
 - **Hosting:** one Compute Engine VM instead of Cloud Run, because the voice workers hold long-lived sessions.
