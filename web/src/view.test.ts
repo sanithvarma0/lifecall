@@ -100,3 +100,19 @@ describe("the status line and centre order", () => {
     expect(keptUntil("till evening", "2026-12-05T20:46:00Z")).toBeNull();
   });
 });
+
+describe("judge test calls", () => {
+  it("labels a real blood bank and a judge's phone, and never as simulated", async () => {
+    const { answeredBy } = await import("./labels");
+    const view = buildView([
+      ev("call.queued", { call_id: "r1", facility_id: "f1", facility: "Omega", mode: "real", answered_by: "real_facility" }),
+      ev("call.outcome", { call_id: "r1", facility_id: "f1", outcome: "available", simulated: false, facts: [], not_confirmed: [] }),
+      ev("call.queued", { call_id: "j1", facility_id: "f2", facility: "CARE", mode: "real", answered_by: "judge_phone" }),
+    ]);
+    const [real, judge] = view.calls;
+    expect([real.answeredBy, real.simulated, judge.answeredBy, judge.simulated])
+      .toEqual(["real_facility", false, "judge_phone", false]);
+    expect(answeredBy(real.answeredBy)).toBe("Real blood bank, called live");
+    expect(answeredBy(judge.answeredBy)).toBe("Your phone (judge test)");
+  });
+});

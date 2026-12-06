@@ -283,6 +283,30 @@ class OpeningGuard:
             self.still_opening = False
 
 
+class RepeatGuard:
+    """One question per turn of theirs. Judge test call (r_1206-095422-d7d1, 6 Dec): LifeCall asked
+    how many units, saved the fact it had just heard, and Gemini spoke again straight after the tool
+    answer, asking the same thing a second time (twice in one call, 0.4 s after the question).
+
+    A speech that begins within `window_s` of the agent finishing a line that asked a question,
+    before the other side has made any sound since, is a repeat and is cut. A re-prompt after a
+    real silence is longer than the window, and a line that did not ask anything (an
+    acknowledgement before a tool call) lets the next speech through."""
+
+    def __init__(self, window_s: float = 3.0) -> None:
+        self.window_s = window_s
+        self.asked_at: float | None = None  # when the agent's last line, a question, was added
+
+    def agent_line(self, text: str, now: float) -> None:
+        self.asked_at = now if text.rstrip().rstrip("\"'”’ ").endswith(("?", "？")) else None
+
+    def person_spoke(self) -> None:
+        self.asked_at = None
+
+    def is_repeat(self, now: float) -> bool:
+        return self.asked_at is not None and now - self.asked_at <= self.window_s
+
+
 def kind_tools(agent: "LiveCallAgent", state: ConversationState) -> list[Any]:
     """The call type's tools, with the same schemas the text conversation uses (voice/engine/tools.py):
     each call type's own facts and outcomes. Typed-in tool descriptions offered a hold call the
@@ -642,6 +666,7 @@ async def entrypoint(ctx: JobContext) -> None:
                            vad=ctx.proc.userdata["vad"])
     agent = LiveCallAgent(state, instructions, call_log, ending, timings)
     opening = OpeningGuard()
+    repeat = RepeatGuard()
     timing = {"stopped": None}
     heard_hello = asyncio.Event()
     agent_started = asyncio.Event()  # the agent has begun speaking at least once
@@ -672,6 +697,12 @@ async def entrypoint(ctx: JobContext) -> None:
                 call_log.event("second_opening_cut")
                 log.info("Cut a second opening")
                 return
+        # A second question straight after a question, with nothing from them in between (RepeatGuard).
+        if not ending.accepted.is_set() and repeat.is_repeat(time.monotonic()):
+            ev.speech_handle.interrupt(force=True)
+            call_log.event("repeat_question_cut")
+            log.info("Cut a repeated question")
+            return
         # Once the end is accepted, nothing new is said except the one goodbye asked for
         # when none had begun (CallEnding). On the Hindi re-test (4 Dec) Gemini read a note
         # aloud in English after its goodbye; this is the safety net behind _end_result.
@@ -693,6 +724,7 @@ async def entrypoint(ctx: JobContext) -> None:
             call_log.line("agent", text)
             log.info("AGENT: %s", text)
             ending.agent_said(text)
+            repeat.agent_line(text, time.monotonic())
 
     @session.on("user_state_changed")
     def _user_state(ev: Any) -> None:
@@ -702,6 +734,7 @@ async def entrypoint(ctx: JobContext) -> None:
         if getattr(ev, "new_state", None) == "speaking":
             heard_hello.set()
             opening.person_spoke()
+            repeat.person_spoke()
         if getattr(ev, "old_state", None) == "speaking":
             timing["stopped"] = time.perf_counter()
             ending.person_stopped_at = time.monotonic()
