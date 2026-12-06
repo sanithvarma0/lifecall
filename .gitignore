@@ -36,3 +36,6 @@ web/*.tsbuildinfo
 .claude/skills/impeccable/
 .impeccable/*
 !.impeccable/config.json
+
+# Demo video and its working files (large binaries; not committed)
+demo_video/
