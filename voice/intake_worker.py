@@ -17,7 +17,7 @@ import json
 import logging
 import sys
 import time
-from typing import Literal
+from typing import Any, Literal
 
 from google.genai import types as gtypes
 from livekit import api, rtc
@@ -27,6 +27,7 @@ from livekit.plugins import google, silero
 from backend.models import Language
 from backend.settings import get_settings
 from voice.intake import OPENING_CUE, TOPIC, IntakeState, instructions
+from voice.engine.speech_text import normalise_transcript, strip_transcript_markers
 from voice.worker import TOOL_BEHAVIOURS, live_voice, log_disconnects
 
 log = logging.getLogger("lifecall.intake")
@@ -107,6 +108,7 @@ async def entrypoint(ctx: JobContext) -> None:
                 area: A place they named where the blood is needed (a hospital or locality), in English letters.
             """
             result = state.update(group=group, component=component, units=units, urgency=urgency, area=area)
+            log.info("update_request -> %s", result)
             await send(state.message())
             return json.dumps(result)
 
@@ -123,6 +125,25 @@ async def entrypoint(ctx: JobContext) -> None:
         output_audio_transcription=gtypes.AudioTranscriptionConfig(),
         tool_behavior=TOOL_BEHAVIOURS["blocking"])
     session = AgentSession(llm=model, vad=ctx.proc.userdata["vad"])
+
+    # Both sides' words go to the log (the same words a confirmed request keeps), so a drift in
+    # language or a wrong claim can be read afterwards; the person's words also set the reply
+    # language that every update_request answer repeats.
+    @session.on("user_input_transcribed")
+    def _heard(ev: Any) -> None:
+        if getattr(ev, "is_final", False) and (text := normalise_transcript((ev.transcript or "").strip())):
+            before = state.language
+            now = state.person_said(text)
+            log.info("PERSON (%s): %s", now, text)
+            if now != before:
+                log.info("Reply language: %s -> %s", before, now)
+
+    @session.on("conversation_item_added")
+    def _said(ev: Any) -> None:
+        item = getattr(ev, "item", None)
+        if getattr(item, "role", None) == "assistant" and (
+                text := strip_transcript_markers((item.text_content or "").strip())):
+            log.info("LIFECALL: %s", text)
     await session.start(agent=IntakeAgent(instructions=instructions(area)), room=ctx.room,
                         room_options=room_io.RoomOptions(participant_identity=person.identity))
     await send(state.message())

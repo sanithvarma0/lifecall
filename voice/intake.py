@@ -16,10 +16,19 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from backend.sources.eraktkosh import COMPONENT_CODES, GROUP_CODES
+from voice.engine.speech_text import indian_script, words_in_script
 
 TOPIC = "lifecall.intake"  # the data topic the console listens on
 NEEDED = ("group", "component", "units")
 MAX_UNITS = 20
+LANGUAGE_NAMES = {"en": "English", "te": "Telugu", "hi": "Hindi"}
+# Words in Telugu or Hindi script for one line to set the reply language (as on calls: a stray
+# short word, or line noise, should not switch it).
+SWITCH_MIN_WORDS = 3
+# English words for a line to count as English, and two such lines in a row to switch back:
+# people answer in Telugu with English numbers and blood names ("3 units, PRBC"), which is
+# not a switch to English.
+ENGLISH_MIN_WORDS = 4
 
 # How people say each component, for the model's mapping (the codes are the tool's enum).
 COMPONENT_WORDS = {
@@ -43,6 +52,28 @@ class IntakeState:
     urgency: str = "now"
     area: str | None = None
     heard: list[str] = field(default_factory=list)
+    # The language to reply in: the person's, from the script of their words (code, not the
+    # model, holds it, because Gemini drifted back to English mid-conversation on 6 Dec).
+    language: str = "en"
+    _last_line: str | None = None  # the script of their previous line: "te", "hi", "en" or None
+
+    def person_said(self, text: str) -> str:
+        """Note a line the person said (the speech-to-text transcript); returns the reply language."""
+        text = text.strip()
+        if not text:
+            return self.language
+        self.heard.append(text)
+        spoken = indian_script(text)
+        if spoken:
+            if words_in_script(text, spoken) >= SWITCH_MIN_WORDS or self._last_line == spoken:
+                self.language = spoken
+            self._last_line = spoken
+        else:
+            english = sum(any("a" <= c.lower() <= "z" for c in w) for w in text.split()) >= ENGLISH_MIN_WORDS
+            if english and self._last_line == "en":
+                self.language = "en"
+            self._last_line = "en" if english else None
+        return self.language
 
     def missing(self) -> list[str]:
         out = [name for name in NEEDED if getattr(self, name) is None]
@@ -78,7 +109,8 @@ class IntakeState:
             text = area.strip()[:80]
             if text:
                 self.area = text
-        return {"saved": self.fields(), "refused": refused, "still_missing": self.missing()}
+        return {"saved": self.fields(), "refused": refused, "still_missing": self.missing(),
+                "reply_in": LANGUAGE_NAMES[self.language]}
 
     def fields(self) -> dict[str, Any]:
         return {k: v for k, v in asdict(self).items() if k in ("group", "component", "units", "urgency", "area")}
@@ -116,6 +148,11 @@ How to talk:
 - Your first turn: greet them in one short sentence and ask what blood the doctor asked for. Speak English
   in that first turn; from then on speak the language they speak (Telugu, Hindi, English, or a mix),
   in an everyday register, as a calm helper would.
+- Once they speak Telugu or Hindi, stay in it for the rest of the conversation: every question, the
+  read-back and the goodbye. English words inside their Telugu or Hindi (numbers, units, AB positive,
+  PRBC, platelets, Confirm) are not a switch to English; switch only if they speak whole sentences
+  in another language. update_request answers in English and says which language to reply in
+  (reply_in): always reply in that language, never in English because its answer is in English.
 - Keep every reply to one or two short sentences; they are worried and in a hurry. Ask one thing at
   a time, and ask only for what is still missing.
 - Every time they state or correct any detail, call update_request straight away, before you
@@ -138,6 +175,9 @@ How to talk:
   (how many units, of which group and component, where, how soon) and ask them to check it on the
   screen and tap Confirm and call if it is right. Do not say you are calling anyone: nothing is
   called until they tap.
+- You do not know whether any blood centre has the blood. Never say it is available, ready, found or
+  arranged, never say the request is sent, booked or done, and never promise that blood or help will
+  come: only their Confirm tap starts the calls, and only the blood centres can say whether they have it.
 - If they correct anything, save it and read the request back again.
 - Do not ask for the patient's name or anyone's phone number.
 - If they ask whether you are a person, say plainly that you are an AI assistant.

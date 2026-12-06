@@ -50,3 +50,29 @@ def test_the_component_is_asked_in_everyday_words_with_the_doctors_slip_as_the_f
     assert "Never ask for the component by that word" in text
     assert "packed cells (PRBC), platelets, or plasma (FFP)" in text
     assert "doctor's slip" in text and "never pick one for them" in text
+
+
+def test_the_reply_language_follows_the_persons_script_and_english_words_do_not_switch_it() -> None:
+    state = IntakeState(area_known=True)
+    assert state.update(units=2)["reply_in"] == "English"
+    # The builder's test on 6 Dec: Telugu, then an answer in English numbers and blood names.
+    assert state.person_said("తెలుగులో మాట్లాడగలరా? నాకు AB పాజిటివ్ బ్లడ్ కావాలి.") == "te"
+    assert state.person_said("3 units, PRBC.") == "te"
+    assert state.person_said("Avunu, correct. Thank you.") == "te"
+    assert state.update(group="AB+")["reply_in"] == "Telugu"
+
+
+def test_a_short_line_does_not_switch_but_two_in_a_row_do() -> None:
+    state = IntakeState(area_known=True)
+    assert state.person_said("అవును") == "en"  # one word: could be noise
+    assert state.person_said("సరే") == "te"     # a second Telugu line in a row
+    # Back to English only after two whole English sentences in a row.
+    assert state.person_said("Actually can you speak in English please") == "te"
+    assert state.person_said("I need two units of O negative blood") == "en"
+    assert IntakeState(area_known=True).person_said("मुझे दो यूनिट ब्लड चाहिए") == "hi"
+
+
+def test_the_instructions_hold_the_language_and_forbid_claims_of_availability() -> None:
+    text = instructions("Gachibowli")
+    assert "stay in it for the rest of the conversation" in text and "reply_in" in text
+    assert "Never say it is available, ready" in text and "never say the request is sent" in text
